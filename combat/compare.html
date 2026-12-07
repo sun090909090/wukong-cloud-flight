@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>横扫逐帧对照 · 演武台</title><link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#121a20;color:#f2efe6;font:16px/1.55 system-ui,sans-serif}
+    main{max-width:1360px;margin:auto;padding:clamp(14px,3vw,44px)}
+    header,.controls,.seek,figcaption,.views{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+    header,figcaption{justify-content:space-between}h1{font:600 clamp(25px,3vw,42px)/1.2 Georgia,serif;margin:0}
+    a{color:#edcc92}button,select{background:#233039;border:1px solid #5d6a70;border-radius:5px;padding:.47em .8em;color:inherit;font:inherit;cursor:pointer}
+    button:disabled{opacity:.45}button:hover:enabled,button:focus-visible,select:focus-visible{border-color:#f0c988}
+    .views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:1.5rem 0}
+    figure{margin:0;min-width:0}figcaption{margin-bottom:.35rem}output,.time{font-variant-numeric:tabular-nums}
+    .still{width:100%;aspect-ratio:16/9;background-color:#090d10;background-size:1100% 100%;background-repeat:no-repeat}
+    .seek{margin:1rem 0}.seek input{flex:1;accent-color:#dbb075;min-width:100px}.seek output{min-width:8em}
+    .controls label{margin-left:auto} .metrics{margin-top:1rem;border-top:1px solid #3c4950;padding-top:.8rem}
+    p{margin:.4rem 0} .muted{color:#bec6c7;font-size:.9rem}#findings{color:#edcc92}summary{cursor:pointer;color:#edcc92}
+    @media(max-width:660px){.views{grid-template-columns:1fr}.controls label{margin-left:0}.views{margin:1rem 0}main{padding:12px}}
+  </style>
+</head>
+<body><main>
+  <header><h1>视频+1 横扫对照</h1><a href="../combat.html">进入演武台 ↗</a></header>
+  <section class="views" aria-label="配对画面">
+    <figure><figcaption><b>原片</b><span class="time" id="sourceTime"></span></figcaption><div id="source" class="still" role="img" aria-label="原片当前帧"></div></figure>
+    <figure><figcaption><b id="gameTitle">实机 · 正面对齐</b><span class="time" id="gameTime"></span></figcaption><div id="render" class="still" role="img" aria-label="实机当前帧"></div></figure>
+  </section>
+  <div class="seek"><output id="counter" for="frame"></output><input id="frame" aria-label="原片帧号" type="range" min="1" max="121" value="1"></div>
+  <div class="controls">
+    <button id="prev">← 上一帧</button><button id="play">播放</button><button id="next">下一帧 →</button>
+    <label>机位 <select id="view"><option value="front">正面对齐</option><option value="game">游戏默认</option></select></label>
+    <select id="landmark" aria-label="跳到关键帧"><option value="">跳到关键帧</option><option value="1">起势 · 1</option><option value="32">转棍 · 32</option><option value="34">横置 · 34</option><option value="40">扫出 · 40</option><option value="69">伸棍 · 69</option><option value="77">回转 · 77</option><option value="88">落棍 · 88</option><option value="121">站定 · 121</option></select>
+  </div>
+  <div class="metrics"><p id="angles"></p><p id="contact"></p><p id="findings"></p></div>
+  <details><summary>时间、机位与测量方法</summary>
+    <p>左侧依原片的 121 个显示时间戳取帧。右侧是同一次轻击的 Three.js 渲染快照。按起势、横扫和收势的动作时间配对，取最近的 1/90 秒逻辑步。游戏压缩了预备与停顿，因此相邻原片帧有时对应同一个实机姿势。播放采用原片时间间隔。</p>
+    <p>正面机位按脸到腰带的高度等比缩放，并对齐腰部中心。24 帧人工标记取景位置，中间帧插值。游戏默认机位保留木桩和实机取景。两个机位共享同一次模拟。</p>
+    <p>22 帧人工标记了清晰可见的棍轴，角差取屏幕内两直线的锐角，不能判断长短端是否反向、握点是否错位或关节深度。相交检查从棍尾沿中心线投射到角色蒙皮网格，以命中面的主要骨骼标记部位。检测未覆盖棍的完整半径、独立披风和手型。</p>
+  </details>
+</main><script src="./comparison/frames.js?v=2"></script><script src="./comparison/viewer.js?v=2"></script></body></html>

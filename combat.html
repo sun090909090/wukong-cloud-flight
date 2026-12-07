@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><link rel="icon" href="data:,">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1c2724"><title>演武台 · 悟空棍法</title>
+  <link rel="stylesheet" href="./combat/arena.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+  <script defer src="./vendor/gsap.min.js"></script>
+</head>
+<body>
+  <main id="viewport" aria-label="三维战斗演武场"></main>
+  <div class="shade"></div>
+  <header><div class="identity"><span class="seal">演<br>武</span><div><small>花果山</small><h1>演武台</h1></div></div><nav><a href="./combat/compare.html">视频+1 对照</a><a href="./index.html">返回云海</a><button id="mouse" disabled>锁定鼠标</button><button id="reset" disabled>复位</button></nav></header>
+  <aside class="target" aria-label="训练目标状态"><div><span>训练木桩</span><b><i id="hp">100</i> / 100</b></div><div class="health"><i id="health"></i></div><p>累计命中 <b id="hits">0</b></p></aside>
+  <section class="readout" aria-label="实时动作数据"><div class="caption"><b></b> 当前动作</div><h2 id="move">备场</h2><div class="action-id" id="clip">LOADING</div>
+    <div class="phase"><strong id="phase">载入角色</strong><span id="time">—</span></div><div id="timeline"><div id="zones"></div><i id="cursor"></i></div>
+    <dl><dt>命中窗口</dt><dd id="window">—</dd><dt>轻击连段</dt><dd id="combo">—</dd><dt>输入缓存</dt><dd id="queue">空</dd></dl>
+  </section>
+  <div role="status" id="feedback"></div>
+  <footer><div class="bindings"><span><kbd>WASD</kbd>移步</span><span><kbd>左键</kbd>轻击 · 三连</span><span><kbd>右键</kbd>重击</span><span><kbd>Shift</kbd>闪避</span><span><kbd>空格</kbd>跳跃 <em>/ 空中左键下劈</em></span><span><kbd>Q</kbd>绝技</span></div><div class="look">中键拖动环视 <b>·</b> 滚轮调距</div></footer>
+  <div id="loading" role="status">正在载入悟空与金箍棒…</div>
+  <script type="module" src="./combat/page.js"></script>
+</body></html>

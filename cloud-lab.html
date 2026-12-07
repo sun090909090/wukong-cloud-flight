@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>云海渲染测试</title>
+<style>
+  body{margin:0;background:#23334c;color:#fff;font:14px system-ui,sans-serif}
+  canvas{display:block;width:100vw;height:100dvh;touch-action:none}
+  main{position:fixed;left:18px;top:18px;max-width:calc(100vw - 60px);padding:14px 16px;border:1px solid #a6bdd97a;border-radius:8px;background:#172638d9}
+  h1{margin:0 0 10px;font-size:19px}
+  div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button,select,a{font:inherit;color:#f8ead5;background:#344761;border:1px solid #8596a7;border-radius:4px;padding:6px 9px}
+  a{text-decoration:none}output{display:block;margin-top:9px;color:#ccdbed;font-variant-numeric:tabular-nums}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas aria-label="体积云与遮挡测试"></canvas>
+<main>
+  <h1>云海渲染测试</h1>
+  <div>
+    <button id="fly" type="button">穿云</button>
+    <button id="reset" type="button">回到起点</button>
+    <label>云层质量 <select id="quality"><option value="low">低</option><option value="medium" selected>中</option><option value="high">高</option></select></label>
+    <a href="./index.html">返回游戏</a>
+  </div>
+  <output id="stats">正在初始化渲染</output>
+</main>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from './vendor/addons/controls/OrbitControls.js';
+import {createOpeningSky} from './opening-landmarks.js';
+import {ascent} from './heaven-gate.js';
+import {createCloudRenderer} from './cloud-rendering.js';
+
+const canvas=document.querySelector('canvas');
+const stats=document.getElementById('stats');
+const renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));
+const scene=new T.Scene();
+scene.background=new T.Color(0x26364b);
+const camera=new T.PerspectiveCamera(55,1,.1,720);
+camera.position.set(1,6.7,20);
+const controls=new OrbitControls(camera,canvas);
+controls.target.set(0,6.0,-20);
+controls.update();
+controls.saveState();
+
+const sky=createOpeningSky(camera);
+scene.add(sky.sky,new T.HemisphereLight(0xbacff5,0x5b6171,1.65));
+const sun=new T.DirectionalLight(0xffcc91,2.4);
+sun.position.set(1,18,-28);
+scene.add(sun);
+const route=new T.Group();
+scene.add(route);
+const slate=new T.MeshStandardMaterial({color:0x263843,roughness:.63});
+const gold=new T.MeshStandardMaterial({color:0xe9ad60,roughness:.38,metalness:.25});
+for(const [x,z,height] of [[-9,-14,9],[12,-24,12],[-10,-39,15],[9,-47,17]]){
+  const tower=new T.Mesh(new T.CylinderGeometry(.61,.94,height,20),slate);
+  tower.position.set(x,height*.5-5,z);
+  const rim=new T.Mesh(new T.CylinderGeometry(.85,.85,.32,20),gold);
+  rim.position.set(x,height-5,z);
+  route.add(tower,rim);
+}
+const marker=new T.Mesh(new T.CapsuleGeometry(.57,1.7,7,18),gold);
+const ribbon=new T.Mesh(new T.BoxGeometry(1.2,.20,1.45),new T.MeshStandardMaterial({color:0x7f222b,roughness:.84}));
+ribbon.position.set(-.62,0,.3);
+marker.add(ribbon);
+scene.add(marker);
+
+let distance=0,wind=0,previous=performance.now(),flying=false,frames=0,elapsed=0;
+const pipeline=createCloudRenderer(renderer,{middle:false});
+const quality=document.getElementById('quality');
+quality.onchange=()=>pipeline.setQuality(quality.value);
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  sky.resize(camera.aspect);
+  renderer.setSize(innerWidth,innerHeight,false);
+}
+addEventListener('resize',resize);
+resize();
+document.getElementById('fly').onclick=()=>{flying=true;controls.enabled=false;distance=0;};
+document.getElementById('reset').onclick=()=>{
+  distance=0;flying=false;controls.enabled=true;controls.reset();
+};
+function draw(dt){
+  wind+=dt;
+  if(flying){
+    distance=Math.min(distance+dt*10.4,64);
+    camera.position.set(.45,4.2+ascent(distance),8.4);
+    camera.lookAt(0,5+ascent(distance),-14);
+    if(distance>=64){flying=false;controls.enabled=true;controls.target.set(0,7+ascent(distance),-14);controls.update();}
+  }
+  stats.dataset.distance=distance.toFixed(3);
+  route.position.z=distance;
+  marker.position.set(0,3+ascent(distance),0);
+  sky.update(0);
+  pipeline.render(scene,camera,distance,wind);
+}
+function tick(now){
+  const dt=(now-previous)/1000;previous=now;
+  draw(Math.min(dt,.08));
+  frames++;elapsed+=dt;
+  if(elapsed>=1){
+    const info=pipeline.stats();
+    stats.value=`${Math.round(frames/elapsed)} FPS · ${info.width}×${info.height} · ${info.steps} 步 · 航程 ${distance.toFixed(1)}`;
+    frames=0;elapsed=0;
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
