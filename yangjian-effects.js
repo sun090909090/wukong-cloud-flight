@@ -3,7 +3,7 @@ import {createArray} from './yangjian-array.js?v=celestial-seals';
 import * as T from 'three';
 import {createStormField} from './yangjian-storm-field.js?v=storm-wake';
 import {createThunder,discharge} from './yangjian-thunder.js?v=gold-seal';
-import {createSpirits} from './yangjian-spirits.js?v=airborne-axe';
+import {createSpirits} from './yangjian-spirits.js?v=half-health-aim';
 import {createStaffSlash} from './staff-slash.js?v=storm-wake';
 import {createJudgment} from './yangjian-judgment.js';
 

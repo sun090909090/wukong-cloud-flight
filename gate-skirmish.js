@@ -6,7 +6,7 @@ import {makeGateHitRecoil} from './gate-hit-recoil.js?v=counterplay';
 import {yangjianMoves as poses,airborneHeight,bodyTurn,yangjianSize} from './yangjian-moves.js?v=clinch1';
 import {makeYangjianSteps} from './yangjian-locomotion.js?v=clinch1';
 import {makeRiptideThrow} from './yangjian-throw.js';
-import {createYangjianEffects} from './yangjian-effects.js?v=storm-god';
+import {createYangjianEffects} from './yangjian-effects.js?v=half-health-aim';
 import {createImpactMist} from './storm-mist.js?v=thunderfield';
 import {createCloudMotion} from './gate-cloud-motion.js';
 import {sweepingStrike as strike,strikePhase,strikeTime} from './sweeping-strike.js?v=skill-links';
@@ -48,7 +48,9 @@ import {duel,sealDuration,battleState,turnToward,answer,openSide,
 import {sound} from './duel-sound.js?v=storm-wake';
 
 const floor=16.76,up=new T.Vector3(0,1,0);
-// Freeze the target before the main tell or the plunge sets off.
+// At half health, follow through the wind-up but leave the final dodge window.
+const focusedLock={bow:.70,hound:.67,seal:.70,swords:.85,vault:.82,
+  axe:1.46,tempest:1.60,tiger:.58};
 const groundTargetFreeze={bow:.84,hound:.46,seal:.52,swords:.72,vault:.62,
   axe:.94,tempest:1.19,tiger:.19};
 // A short circling step in the existing recovery. Leave a clear opening
@@ -606,7 +608,9 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     g.recoverySide=0;
     g.castRate=spellTempo(g,id,attack.duration);
     g.accuracy=aimStrength(g);
+    g.focused=g.hp<=g.max*.5;
     g.targetLock=(groundTargetFreeze[id]??0)*g.accuracy;
+    if(g.focused&&focusedLock[id])g.targetLock=Math.max(g.targetLock,focusedLock[id]);
     g.aimX=Math.sin(g.anchor.rotation.y);g.aimZ=Math.cos(g.anchor.rotation.y);
     if(id==='riptide')g.bank=openSide(g,g.aimX,g.aimZ,1.55);
     const lead=(attack.groundLead??0)+attack.distance;
@@ -764,11 +768,18 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     if(!g.accuracy)return;
     const p=g.anchor.position;
     const t=g.lunge;
-    // A ground spell can aim during the draw. Its first warning circle
-    // appears at the locked point and stays there through the impact.
+    // Cap both the chase speed and the final approach to the predicted point.
     if(g.targetLock>0&&before<g.targetLock){
       const ahead=Math.min(.54,Math.max(0,attack.mark-t));
-      predictTarget(g.impact,g,hero.position,ahead,2.65).setY(floor);
+      const trackingTime=Math.min(dt,g.targetLock-before);
+      if(g.focused){
+        predictTarget(aimPoint,g,hero.position,ahead,2.65).setY(floor);
+        const gap=g.impact.distanceTo(aimPoint);
+        const speed=6+3*g.accuracy;
+        if(gap>0)g.impact.lerp(aimPoint,Math.min(1-Math.exp(-10*trackingTime),speed*trackingTime/gap));
+      }else{
+        predictTarget(g.impact,g,hero.position,ahead,2.65).setY(floor);
+      }
       if(id==='vault'||id==='axe'||id==='tempest'||id==='tiger'){
         const distance=Math.hypot(g.impact.x-p.x,g.impact.z-p.z);
         const remainingDistance=Math.max(0,distance-(id==='axe'?2.85:id==='tempest'?1.46:1.12));
@@ -780,15 +791,15 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
           g.travel=remainingDistance;
         }
       }
-      steerAttack(g,g.impact,dt,4+3*g.accuracy);
+      steerAttack(g,g.impact,trackingTime,g.focused?2.4+g.accuracy:4+3*g.accuracy);
     }
     // The bright part of the warning and the active swing both use
     // the final heading. No turning once the player has to dodge.
-    const steerUntil=attack.active[0]-.28;
+    const steerUntil=(attack.active[0]-.28)*(g.focused?1:g.accuracy);
     if(!attack.lock&&!attack.bolts&&id!=='storm'&&id!=='riptide'&&id!=='parry'&&
-        steerUntil>0&&t<steerUntil*g.accuracy){
+        steerUntil>0&&t<steerUntil){
       predictTarget(aimPoint,g,hero.position,.23,1.55);
-      steerAttack(g,aimPoint,dt,4.2+2.9*g.accuracy);
+      steerAttack(g,aimPoint,dt,g.focused?3+g.accuracy:4.2+2.9*g.accuracy);
     }
   }
   function duelAI(g,dt,hero,camera,d,dx,dz){
@@ -1085,7 +1096,9 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     g.weapon.visible=!(id==='bow'&&g.lunge>.15&&g.lunge<1.49);
     if(id==='riptide')g.castProp.step(attack,g.lunge);
     if(id!=='storm'&&id!=='judgment'){
-      bossFx.warn(id,attack,p,g.anchor.rotation.y,g.impact,g.lunge,g.targetLock);
+      // The axe circle follows the apparition until the downswing.
+      const warningStart=id==='axe'&&g.focused?attack.summon:g.targetLock;
+      bossFx.warn(id,attack,p,g.anchor.rotation.y,g.impact,g.lunge,warningStart);
     }
     if(attack.hop&&attack.beats&&before<attack.hop[3]&&g.lunge>=attack.hop[3]){
       mist.burst(a.copy(p).addScaledVector(up,.38),-g.aimX,-g.aimZ,1.04,true);

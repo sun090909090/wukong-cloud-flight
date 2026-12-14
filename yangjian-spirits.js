@@ -1,4 +1,4 @@
-import {createAxeSpirit} from './yangjian-axe.js?v=airborne-axe';
+import {createAxeSpirit} from './yangjian-axe.js?v=half-health-aim';
 import * as T from 'three';
 import {loadWhiteTiger} from './white-tiger.js?v=golden-tiger';
 

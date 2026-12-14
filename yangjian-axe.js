@@ -318,6 +318,12 @@ export function createAxeSpirit(scene,reflection){
       normal.crossVectors(axis,vertical);
       rotation.setFromRotationMatrix(matrix.makeBasis(axis,vertical,normal));
     }
+    // Move the raised axe with the circle, keeping its swing plane stable.
+    if(previous<g.targetLock){
+      source.x+=g.impact.x-target.x;
+      source.z+=g.impact.z-target.z;
+      target.copy(g.impact);
+    }
     previous=t;
     const age=t-mark;
     const forming=ease(t,attack.summon,attack.summon+.24);
