@@ -84,7 +84,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
   .skirmish #skill-buttons .combat-skill{font-size:clamp(10px,3.12vw,14px);filter:drop-shadow(0 3px 5px #1a120b87)}
 }
 </style>
-<link rel="stylesheet" href="./battle-hud.css?v=fullscreen"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
+<link rel="stylesheet" href="./battle-hud.css?v=skill-rage"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
 </head><body><dialog id="landscape-notice" aria-labelledby="landscape-title" aria-describedby="landscape-help">
   <div class="rotate-device" aria-hidden="true"></div>
   <h2 id="landscape-title">请横过手机</h2>
@@ -105,7 +105,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
     </div>
     <div id="rage-meter" role="progressbar" aria-label="悟空怒气" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <span class="rage-track"><i id="rage-fill"></i></span>
-      <span id="rage-stage">凝神</span>
+      <span id="rage-amount">0/100</span>
     </div>
     <div class="battle-hud-meta">
       <span><span class="battle-hud-mark" aria-hidden="true">⚔︎</span><span id="battle-opponents"></span></span>
@@ -146,7 +146,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
         <dt>兵器锁住角力时</dt><dd>按 <kbd>J</kbd>，分开后反击</dd>
       </dl>
       <dl class="touch-combos">
-        <dt>普攻末击命中</dt><dd>可接横扫千军或踏云坠星</dd>
+        <dt>普攻末击命中</dt><dd>怒气足够时可接横扫千军或踏云坠星</dd>
         <dt>闪避收尾</dt><dd>点普攻接反挑</dd>
       </dl>
       <label class="battle-option"><input type="checkbox" id="show-combo-hints"> 战斗中显示实时连招提示</label>
@@ -193,7 +193,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
     document.querySelector('.practice-link').href = new URL('combat.html', preview);
   } else {
     import('./mobile-fullscreen.js?v=1');
-    import('./flight.js?v=fullscreen').catch(error => {
+    import('./flight.js?v=skill-rage').catch(error => {
       console.error(error);
       // The WebGL fallback already explains the issue and hides this button.
       if (startButton.hidden) return;

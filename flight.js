@@ -5,8 +5,8 @@ import {makeSkyPose} from './flight-pose.js?v=comet';
 import {mistLobe} from './storm-mist.js?v=fall';
 import {sweepingStrike} from './sweeping-strike.js?v=skill-links';
 import {gateWalkSpeed,gateWalkStride,gateRunSpeed,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
-import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=rage-motion';
-import {createGateSkirmish} from './gate-skirmish.js?v=rage-motion';
+import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=skill-rage';
+import {createGateSkirmish,maxRage,skillRageCost} from './gate-skirmish.js?v=skill-rage';
 import {createBattleControls} from './battle-controls.js?v=mobile-1';
 import {makeArrivalWalk,makeWalkPose} from './arrival-walk.js?v=arena';
 import {bendCape as applyCapeBend} from './cape-bend.js?v=rise';
@@ -64,7 +64,7 @@ const battleSettings=el('battle-settings'),settingsToggle=el('settings-toggle');
 const actionControls=createBattleControls(battleSettings);
 const battleQualitySlot=el('battle-quality-slot'),generalQualitySlot=el('general-quality-slot');
 const playerHealth=el('player-health'),playerHealthCount=el('player-health-count'),playerHealthFill=el('player-health-fill');
-const rageMeter=el('rage-meter'),rageFill=el('rage-fill'),rageStageLabel=el('rage-stage');
+const rageMeter=el('rage-meter'),rageFill=el('rage-fill'),rageAmount=el('rage-amount');
 const battleOpponents=el('battle-opponents'),playerCombatState=el('player-combat-state');
 let frozenFrame=false;
 canvas.addEventListener('webglcontextrestored',()=>{frozenFrame=false});
@@ -103,13 +103,13 @@ let lastFightUI='';
 const duelHud=el('duel-hud');
 const dragonButton=el('dragon-form');
 const dragonCooldownLabel=el('dragon-cooldown');
-const comboHint=el('combo-hint'),heavyButton=el('heavy-strike'),lightButton=el('touch-strike');
-const formButtons=[
-  {button:el('starfall'),key:'Q',normal:'踏云坠星',form:'九霄雷动',skill:'storm',timer:el('starfall-cooldown')},
-  {button:el('great-sage'),key:'G',normal:'法天象地',form:'天眼·破界',skill:'judgment',timer:el('sage-cooldown')},
-  {button:el('army-sweep'),key:'R',normal:'横扫千军',form:'流云·回澜',skill:'riptide',timer:el('sweep-cooldown')},
+const comboHint=el('combo-hint'),heavyButton=el('heavy-strike');
+const skillButtons=[
+  {button:el('starfall'),key:'Q',kind:'starfall',normal:'踏云坠星',form:'九霄雷动',skill:'storm',timer:el('starfall-cooldown')},
+  {button:el('great-sage'),key:'G',kind:'sage',normal:'法天象地',form:'天眼·破界',skill:'judgment',timer:el('sage-cooldown')},
+  {button:el('army-sweep'),key:'R',kind:'ultimate',normal:'横扫千军',form:'流云·回澜',skill:'riptide',timer:el('sweep-cooldown')},
 ];
-for(const entry of formButtons)entry.label=entry.button.children[1];
+for(const entry of skillButtons)entry.label=entry.button.children[1];
 function showOpponent(){
   const state=groundFight.opponent;
   duelHud.hidden=!state;
@@ -154,12 +154,10 @@ function syncFightUI(force=false){
   if(cloudOptions.parentElement!==qualitySlot)qualitySlot.append(cloudOptions);
   if(!active)battleSettings.open=false;
   if(hud){
-    rageMeter.dataset.stage=hud.stage;
-    lightButton.dataset.stage=hud.stage;
+    rageMeter.classList.toggle('full-rage',hud.rage===maxRage);
     rageMeter.setAttribute('aria-valuenow',hud.rage);
-    rageMeter.setAttribute('aria-valuetext',hud.stage+' '+hud.rage+'%');
-    rageStageLabel.textContent=hud.stage;
-    rageFill.style.transform='scaleX('+hud.rage/100+')';
+    rageAmount.textContent=`${hud.rage}/${maxRage}`;
+    rageFill.style.transform=`scaleX(${hud.rage/maxRage})`;
     playerHealthCount.textContent=`${hud.health} / ${hud.maxHealth}`;
     playerHealth.setAttribute('aria-valuenow',hud.health);
     playerHealth.setAttribute('aria-valuemax',hud.maxHealth);
@@ -173,17 +171,24 @@ function syncFightUI(force=false){
   el('block').disabled=!!form;
   heavyButton.disabled=!hud?.canHeavy;
   strikeButton.hidden=true;
-  for(const {button,label,key,normal,form:transformed,skill,timer} of formButtons){
+  function showSkill(button,timer,key,name,kind,cooldown,formHits=''){
+    const cost=skillRageCost(kind,!!form);
+    const lacksRage=(hud?.rage??0)<cost;
+    const price=cost===maxRage?'满怒':`怒${cost}`;
+    button.disabled=Boolean(formHits)||cooldown>0||lacksRage;
+    timer.textContent=formHits||(cooldown?`${cooldown}s`:price);
+    timer.classList.toggle('skill-rage-cost',!formHits&&cooldown===0);
+    const requirement=cost===maxRage?'需要满怒，消耗全部怒气':`消耗 ${cost} 点怒气`;
+    button.title=`${key} ${name} · ${requirement}`;
+    button.setAttribute('aria-label',`${name}，${requirement}${cooldown?`，冷却 ${cooldown} 秒`:''}`);
+  }
+  for(const {button,label,key,kind,normal,form:transformed,skill,timer} of skillButtons){
     const name=form?transformed:normal;
     const cooldown=form?.[skill]??(skill==='judgment'?sageCooldown:skill==='riptide'?sweepCooldown:0);
     label.textContent=name;
-    timer.textContent=cooldown?`${cooldown}s`:'';
-    button.title=`${key} ${name}`;
-    button.disabled=cooldown>0;
+    showSkill(button,timer,key,name,kind,cooldown);
   }
-  dragonButton.disabled=!!form||dragonCooldown>0;
-  dragonButton.title='F 七十二变';
-  dragonCooldownLabel.textContent=form?` ${form.hits}/${form.max}`:dragonCooldown?` ${dragonCooldown}s`:'';
+  showSkill(dragonButton,dragonCooldownLabel,'F','七十二变','dragon',dragonCooldown,form?`${form.hits}/${form.max}`:'');
   const labels={waiting:'迎战天兵',lost:'再战天兵',cleared:bossFailed?'重试加载杨戬':'杨戬即将登场…',
     'boss-lost':'再战杨戬',won:'重开南天门'};
   muster.disabled=!groundReady&&!groundFailed||state==='cleared'&&!bossFailed;
@@ -969,19 +974,15 @@ if(!intro&&!walking){
     const across=Math.abs(boss.x-h.x),depth=Math.abs(boss.z-h.z);
     const back=Math.max(0,across/(Math.max(.45,camera.aspect)*.65)-5,depth*.54-2.3);
     const close=groundFight.attackCloseup;
-    // Open a side view when the two silhouettes line up during the jump.
-    // Leave lateral exchanges, distant targets and narrow screens alone.
-    const reveal=groundFight.rageFraming*(1-T.MathUtils.smoothstep(across,.1,1.6))*
-      (1-T.MathUtils.smoothstep(depth,2.6,4.1))*T.MathUtils.smoothstep(camera.aspect,.6,1.25);
-    const side=3.15-.85*close+6.25*groundFight.axeFraming+6.15*axeRise+2.67*reveal;
-    const zOffset=depth*.5+6.15+back+lift*.75-.78*close-1.25*groundFight.axeFraming-2.55*axeRise-1.58*reveal;
+    const side=3.15-.85*close+6.25*groundFight.axeFraming+6.15*axeRise;
+    const zOffset=depth*.5+6.15+back+lift*.75-.78*close-1.25*groundFight.axeFraming-2.55*axeRise;
     const overlap=Math.abs((boss.x-h.x)*zOffset-(boss.z-h.z)*side)/Math.hypot(side,zOffset);
     const raise=1-T.MathUtils.smoothstep(overlap,.12,1.32);
     chasePosition.set((h.x+boss.x)*.5+side,
       h.y+T.MathUtils.lerp(3.35+.72*lift+.31*back+.16*depth+2.3*raise,1.42,groundFight.axeFraming)+groundFight.bossShake+axeImpact*3.55,
       (h.z+boss.z)*.5+zOffset+axeImpact*2.65);
     chasePosition.x+=eclipseView*1.18;
-    chasePosition.y+=eclipseDive*5.95-.56*reveal;
+    chasePosition.y+=eclipseDive*5.95;
     chasePosition.z+=eclipseView*(2.42+Math.max(0,1/camera.aspect-1)*3);
   }
   groundFight.frameClinch(chasePosition,camera.aspect);

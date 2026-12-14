@@ -116,7 +116,7 @@ export function makeYangjianForm(rig,effects,moves,stormImpact){
             if(capsuleContact(scanGrip,scanTip,lower,upper,point)>.68**2)continue;
             retired.add(start);
             effects.flash(point,9);
-            hit(point,damage[id],8);
+            hit(point,damage[id],8,id);
             break;
           }
         }
@@ -126,7 +126,7 @@ export function makeYangjianForm(rig,effects,moves,stormImpact){
         if(judgmentCrosses(cast,attack,before,target)){
           retired.add(id);
           point.set(target.x,elevation+.95,target.z);
-          hit(point,damage[id],24);
+          hit(point,damage[id],24,id);
         }
       }
       if(t>=attack.duration)finishMove();
@@ -137,7 +137,7 @@ export function makeYangjianForm(rig,effects,moves,stormImpact){
     if(effects.field.active){
       effects.field.step(dt,target,target.y,(at,radius,index)=>{
         stormImpact(at,index,target);
-        if((target.lift??0)<.96&&Math.hypot(target.x-at.x,target.z-at.z)<radius)hit(at,damage.storm,8);
+        if((target.lift??0)<.96&&Math.hypot(target.x-at.x,target.z-at.z)<radius)hit(at,damage.storm,8,'storm');
       });
     }
   }

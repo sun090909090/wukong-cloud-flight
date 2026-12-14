@@ -1,4 +1,3 @@
-import {rageStage,rageStages,rageMoves} from './wukong-rage.js?v=rage-motion';
 import {eclipse} from './yangjian-eclipse.js?v=mobile-1';
 import {createClinch,clinchDuration} from './gate-clinch.js';
 import {guardArena,duelArena} from './gate-arena.js';
@@ -8,12 +7,12 @@ import {yangjianMoves as poses,airborneHeight,bodyTurn,yangjianSize} from './yan
 import {makeYangjianSteps} from './yangjian-locomotion.js?v=clinch1';
 import {makeRiptideThrow} from './yangjian-throw.js';
 import {createYangjianEffects} from './yangjian-effects.js?v=mobile-1';
-import {makeYangjianForm,yangjianFormHits,yangjianFormSkills} from './yangjian-player-form.js?v=storm-wake';
+import {makeYangjianForm,yangjianFormHits,yangjianFormSkills} from './yangjian-player-form.js?v=skill-rage';
 import {createImpactMist} from './storm-mist.js?v=thunderfield';
 import {createCloudMotion} from './gate-cloud-motion.js';
 import {sweepingStrike as strike,strikePhase,strikeTime} from './sweeping-strike.js?v=skill-links';
-import {steps} from './gate-footwork.js?v=rage-motion';
-import {gateCombatMoves} from './gate-fighter.js?v=rage-motion';
+import {steps} from './gate-footwork.js?v=skill-rage';
+import {gateCombatMoves} from './gate-fighter.js?v=skill-rage';
 import {createGateDragon,dragonForm} from './gate-dragon.js?v=long-scales';
 import {createGreatSage} from './gate-great-sage.js?v=skill-links';
 import {greatSage,starfall,makeStarRings} from './gate-starfall.js?v=skill-links';
@@ -27,6 +26,13 @@ import {capsuleContact} from './combat/contact.js';
 
 const waveSize=8,waveCount=2,maxHealth=50;
 const moves={...gateCombatMoves,DragonForm:dragonForm};
+export const maxRage=100;
+const skillCosts={starfall:12,dragon:18,sage:25,ultimate:maxRage};
+
+export function skillRageCost(kind,transformed=false){
+  // Yang Jian's weapon throw replaces the sweep shortcut with a regular skill.
+  return transformed&&kind==='ultimate'?12:skillCosts[kind]??0;
+}
 // Summons reuse an existing casting clip, but have their own travel, lock and recovery.
 const yangjianMoves={...poses,
   whirl:{...poses.whirl,label:'游龙三式'},surge:{...poses.surge,label:'翻云四式'},
@@ -91,18 +97,16 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
   let cancelEvade=null,queuedRoll=null,queuedAttack=null,reaction=null,comboFollow=null;
   let cleanView=false,bound=0,boundYaw=0,heroHead,heroHips;
   let phase='waiting',hp=maxHealth,move=null,time=0,invul=0,fighter=null;
-  let rage=0,calmTime=0,comboStage=0;
-  function rageVariant(){
-    return rageMoves[rageStages[comboStage][move]];
-  }
-  function resetRage(){
-    rage=calmTime=comboStage=0;
-  }
+  let rage=0;
   function gainRage(points){
-    const stage=rageStage(rage);
-    rage=Math.min(100,rage+points);
-    calmTime=0;
-    if(rageStage(rage)>stage)sound('rise');
+    const wasFull=rage===maxRage;
+    rage=Math.min(maxRage,rage+points);
+    if(!wasFull&&rage===maxRage)sound('rise');
+  }
+  function hasRage(cost,showHint=false){
+    if(rage>=cost)return true;
+    if(showHint)notify(cost===maxRage?'怒气满后可释放横扫千军':`怒气不足，需 ${cost} 点`);
+    return false;
   }
   // Count one successful stroke per contact window, including crowd hits.
   function rewardStrike(){
@@ -181,7 +185,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
   function reset(){
     restoreWukong();
     dragon.root.visible=dragon.fire.root.visible=false;
-    resetRage();
+    rage=0;
     dragonCooldown=sageCooldown=sweepCooldown=0;sage.reset();comboFollow=null;
     clinch=null;blockFollow=null;reaction=cancelEvade=queuedRoll=queuedAttack=null;bound=0;cleanView=false;phase='waiting';crowd=0;sweepFx.active=false;hp=maxHealth;move=null;wave=waveDelay=waveAge=0;
     hold=invul=time=playerKick=0;impactAge=hurtAge=1;sampled=bufferedLight=false;hit.clear();fx.reset();sweepFx.reset();bossFx.reset();array.reset();mist.reset();clouds.reset();
@@ -194,7 +198,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
   }
   function beginBoss({actor,model,motion,height,weapon,tip,makeDouble}){
     if(!fighter||phase!=='cleared')return false;
-    resetRage();
+    rage=0;
     dragonCooldown=sageCooldown=sweepCooldown=0;sage.reset();comboFollow=null;
     const boss=bossEnemy??=healthBar({anchor:actor,body:model,motion,height,weapon,tip,impact:new T.Vector3(),recoil:makeGateHitRecoil(model),boss:true},0xffb44f);
     boss.makeDouble=makeDouble;
@@ -226,10 +230,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     }
     travel=id==='HeavyAttack'?Math.min(steps[id].travel,Math.max(0,best-1.42)):0;
     sweepYaw=turnedFrom;move=id;time=0;hitIndex=-1;sampled=false;hit.clear();fx.cut();
-    // Lock the choreography until the next input, even if a hit crosses a threshold.
-    comboStage=rageStage(rage);
-    const clip=rageStages[comboStage][id]??id;
-    fighter.play(clip,travel,turnedFrom+turn);
+    fighter.play(id,travel,turnedFrom+turn);
   }
   function faceEnemy(hero,walk,fallback=walk.yaw){
     let yaw=fallback,nearest=bossRound?Infinity:5;
@@ -378,12 +379,16 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
 
   function attack(hero,walk,kind){
     if(phase!=='active'||bound>0)return;
+    const cost=skillRageCost(kind,doubleForm?.active);
     if(doubleForm?.active){
       const id=yangjianFormSkills[kind];
-      if(!id||hold>0)return;
+      if(!id||hold>0||doubleForm.cooldown(id)>0||!hasRage(cost,true))return;
       if(canFollowEvade()){queuedAttack=kind;return}
       if(move)return;
-      if(doubleForm.start(id,hero,bossEnemy.anchor.position,walk.yaw+Math.PI))notify(yangjianMoves[id].label);
+      if(doubleForm.start(id,hero,bossEnemy.anchor.position,walk.yaw+Math.PI)){
+        rage-=cost;
+        notify(yangjianMoves[id].label);
+      }
       return;
     }
     if(clinch){
@@ -401,7 +406,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     }
     const onCooldown=(kind==='dragon'&&dragonCooldown>0)||
       (kind==='ultimate'&&sweepCooldown>0)||(kind==='sage'&&sageCooldown>0);
-    if(onCooldown)return;
+    if(onCooldown||!hasRage(cost,true))return;
     if(move){
       const spec=moves[move];
       if(kind==='heavy'||kind==='starfall'||kind==='ultimate'){
@@ -412,7 +417,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
         }
       }
       if(kind!=='heavy'&&canFollowEvade())queuedAttack=kind;
-      if((move==='Attack1'||spec.advance)&&kind==='light'&&time>=(rageVariant()?.release??spec.duration)-.24)bufferedLight=true;
+      if((move==='Attack1'||spec.advance)&&kind==='light'&&time>=spec.duration-.24)bufferedLight=true;
       return;
     }
     if(kind==='sage'){
@@ -424,12 +429,14 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
         if(d<nearest){target=g;nearest=d}
       }
       if(!target){notify('附近没有目标');return}
+      rage-=cost;
       startMove('GreatSage',hero,walk);
       sage.begin(target);sageCooldown=greatSage.cooldown;
       sweepFx.cut();sound('rise');notify('法天象地');return;
     }
     if(kind==='starfall'){
       if(hold>0)return;
+      rage-=cost;
       startMove('StarFall',hero,walk);
       sweepFx.cut();sound('summon');
       return;
@@ -438,9 +445,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
       if(hold>0)return;
       if(bossRound&&bossEnemy.hp>0&&bossEnemy.makeDouble&&Math.random()<.5){
         becomeYangjian(hero,walk);
+        rage-=cost;
         return;
       }
       if(!dragon.ready){notify(dragon.failed?'白龙模型载入失败':'白龙模型载入中…');return}
+      rage-=cost;
       move='DragonForm';time=0;turn=0;turnedFrom=walk.yaw;
       hit.clear();sampled=bufferedLight=false;fx.cut();sweepFx.cut();
       dragon.pose(hero,walk.yaw,0);
@@ -449,6 +458,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
       return;
     }
     if(kind==='ultimate'){
+      rage-=cost;
       startMove('SweepingStrike',hero,walk);sweepCooldown=strike.cooldown;notify('横扫千军');return;
     }
     if(kind==='light')startMove(lightMove(walk),hero,walk);
@@ -912,19 +922,19 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     notify('杨戬踉跄');
   }
 
-  function hurtBoss(g,damage,loss,dx,dz,camera,sweep=null,accent=0){
+  function hurtBoss(g,damage,loss,dx,dz,camera,sweep=null){
     const guard=g.strikingWith==='parry'&&g.lunge<1.84&&
       dx*Math.sin(g.anchor.rotation.y)+dz*Math.cos(g.anchor.rotation.y)>.35;
     g.pressure=g.clock-g.lastContact<1.15?g.pressure+1:1;
     g.lastContact=g.clock;
     hit.add(g);g.unhurt=0;g.pushX=-dx;g.pushZ=-dz;
-    const force=guard?.42:damage>=3?1.13:damage===2?.86+.1*accent:.56;
+    const force=guard?.42:damage>=3?1.13:damage===2?.86:.56;
     g.hp=Math.max(0,g.hp-damage*(guard?.25:g.broken?duel.breakBonus:1));
     if(!g.broken){
       g.guard=Math.max(0,g.guard-loss);
       if(!g.guard)g.breakPending=true;
     }
-    hold=Math.max(hold,guard?.044:damage>=3?.074:.035+.014*accent);
+    hold=Math.max(hold,guard?.044:damage>=3?.074:.035);
     let point=g.body.visible?visibleHit(contact,g.hips,g.head,.32):contact;
     if(guard&&sampled&&move!=='DragonForm'&&move!=='GreatSage'){
       g.weapon.getWorldPosition(grip);g.tip.getWorldPosition(blade);
@@ -950,7 +960,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     }else if(damage>=3){
       if(g.exposed||g.broken)g.repel=.21;
       sound('hit');
-    }else if(!g.breakPending)sound(accent?'hit':'tap');
+    }else if(!g.breakPending)sound('tap');
     g.fill.scale.x=g.hp/g.max;g.fill.position.x=(g.fill.scale.x-1)*.5;
     if(!g.hp){
       endBossGesture(g);bossFx.field.reset();g.strikingWith=g.footwork=g.choice=g.follow=null;
@@ -1313,12 +1323,8 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     if(blockFollow&&caught()&&time>=(move==='BlockHigh'?.23:.12)){
       startMove(blockFollow,hero,walk);blockFollow=null;
     }
-    const before=time, variant=rageVariant(), spec=variant??moves[move];
+    const before=time, spec=moves[move];
     const giant=move==='GreatSage',ultimate=move==='SweepingStrike',falling=move==='StarFall',dragonCast=move==='DragonForm';
-    if(active&&rage>0&&!doubleForm?.active&&!giant&&!dragonCast){
-      calmTime+=dt;
-      if(calmTime>5)rage=Math.max(0,rage-5*dt);
-    }
     if(active&&bound)waveAge+=dt;
     if(active&&!bound){
       const planted=falling&&time+dt>=starfall.touchdown;
@@ -1392,8 +1398,9 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     if(active&&doubleForm?.active&&bossEnemy.hp){
       formTarget.copy(bossEnemy.anchor.position);
       formTarget.lift=bossEnemy.liftHeight;
-      doubleForm.step(dt,hero,walk,formTarget,camera,displaceHero,(point,damage,guardDamage)=>{
+      doubleForm.step(dt,hero,walk,formTarget,camera,displaceHero,(point,damage,guardDamage,skill)=>{
         if(!bossEnemy.hp)return;
+        if(skill==='whirl')gainRage(12);
         const p=bossEnemy.anchor.position;
         const dx=hero.position.x-p.x,dz=hero.position.z-p.z,d=Math.hypot(dx,dz)||1;
         contact.copy(point);
@@ -1443,8 +1450,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     if(striking){
       if(speed>3.2){
         const weight=ultimate?1.22:heavy?1.13:index===2?1.06:.89;
-        const fury=move==='Attack1'||move==='RushCombo'?comboStage*.13:0;
-        sweepFx.trace(strikingEnd,staffHand,previousEnd,lastHand,t0,t1,weight+fury);
+        sweepFx.trace(strikingEnd,staffHand,previousEnd,lastHand,t0,t1,weight);
       }else if(sweepFx.slash.tracing)sweepFx.cut();
     }
     if(active&&heavy&&before<spec.hits[0][1]&&time>=spec.hits[0][1]){
@@ -1521,7 +1527,6 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
         if(dragonHit)dragon.flash(time);
       }
       const finisher=index===2||(spec?.advance&&index===spec.hits.length-1);
-      const accent=variant&&finisher?comboStage:0;
       const power=giant?greatSage.damage:dragonHit?dragonForm.damage:falling?starfall.damage:heavy?3:finisher?2:1;
       if(g.boss){
         const connects=!starHit&&!ultimate&&striking&&!hit.has(g)&&d<4.4&&touches(g,p,tip,heel,t0,t1);
@@ -1530,7 +1535,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
           const damage=ultimate?(contactStrike?strike.multiplier:1):power;
           if(connects)rewardStrike();
           hurtBoss(g,damage,giant?65:dragonHit?dragonForm.guardDamage:falling?39:ultimate?20:heavy?26:8,dx,dz,camera,
-            ultimate?contactStrike:null,accent);
+            ultimate?contactStrike:null);
         }
         if(g.hp){
           duelAI(g,dt,hero,camera,d,dx,dz);
@@ -1565,15 +1570,14 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
       }
       if(starHit||dragonHit||(!ultimate&&striking&&!hit.has(g)&&d<4.4&&touches(g,p,tip,heel,t0,t1))){
         if(!hit.size){
-          hold=Math.max(hold,heavy?.065:.035+.014*accent);
-          if(accent)sound('hit');
-          hitBeat(heavy?.78:finisher?.58+.1*accent:.36);
+          hold=Math.max(hold,heavy?.065:.035);
+          hitBeat(heavy?.78:finisher?.58:.36);
         }
         rewardStrike();
         hit.add(g);g.hp=Math.max(0,g.hp-power);g.stun=.38;g.lunge=0;g.strikingWith=null;g.cool=.8;
         g.kick=giant||falling||dragonHit?6:heavy?3.5:2.4;g.pushX=-dx;g.pushZ=-dz;
         g.fill.scale.x=g.hp/g.max;g.fill.position.x=(g.hp/g.max-1)*.5;
-        sweepFx.impact(contact,camera,heavy?1.32:finisher?1.14+.09*accent:1,swingDirection);
+        sweepFx.impact(contact,camera,heavy?1.32:finisher?1.14:1,swingDirection);
         mist.burst(contact,-dx,-dz,heavy?1.3:.82);
         if(!g.hp){g.sweptAway=(move==='Attack1'&&index===2)||giant||falling||dragonHit;g.bar.visible=false;notify('天兵败退')}
       }
@@ -1691,8 +1695,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
         }else attack(hero,walk,kind);
         return;
       }
-      const resume=(variant&&time>=variant.release&&(walk.weight>.08||bufferedLight))||
-        (spec?.evade&&time>=spec.evade.land&&(walk.weight>.08||queuedRoll||queuedAttack))||
+      const resume=(spec?.evade&&time>=spec.evade.land&&(walk.weight>.08||queuedRoll||queuedAttack))||
         (spec?.advance&&time>=spec.release&&walk.weight>.08);
       if(spec?.reaction&&time>=spec.release){
         // Release input at the original 1 s mark. The mixer can finish the
@@ -1742,20 +1745,12 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
     },
     get dragonFraming(){return move==='DragonForm'?ease(time,0,dragonForm.change)*
       (1-ease(time,dragonForm.restore-.12,dragonForm.duration)):0},
-    lightLabel(walk){
-      if(doubleForm?.active)return yangjianMoves.whirl.label;
-      const name=lightMove(walk);
-      const variant=rageStages[rageStage(rage)][name];
-      return rageMoves[variant]?.label??(name==='Attack1'?'三连棍':moves[name].label);
-    },
     get starLift(){return move==='StarFall'?starfall.lift(time,fighter.rig.model.scale.x):0},
     get attacking(){
       if(clinch||bound>0||hold>0)return true;
       if(doubleForm?.active&&doubleForm.skill)return true;
       if(!move)return false;
       if(moves[move].blocking||move==='GreatSage'||move==='StarFall'||move==='DragonForm'||moves[move].reaction)return true;
-      const variant=rageVariant();
-      if(variant)return time<variant.release;
       if(moves[move].advance)return time<moves[move].release;
       const evasion=moves[move].evade;
       if(evasion)return time<evasion.land||!!queuedRoll||!!queuedAttack;
@@ -1769,12 +1764,6 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
       if(move!=='Attack1')return 0;
       const {takeoff,landing,cancel}=moves.Attack1;
       return ease(time,takeoff-.20,takeoff+.14)*(1-ease(time,landing,cancel[0]));
-    },
-    get rageFraming(){
-      const variant=rageVariant();
-      if(!variant)return 0;
-      return variant.basicCombo?ease(time,.05,1.23)*(1-ease(time,1.76,variant.release)):
-        .42*ease(time,0,.38)*(1-ease(time,.63,variant.release));
     },
     get heavyStrike(){return move==='HeavyAttack'},
     get formationFraming(){return bossRound?0:1-ease(waveAge,.55,3.6)},
@@ -1850,10 +1839,9 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
         enemies.filter(enemy=>enemy.hp>0).length+(waveCount-wave)*waveSize;
       const enemyCount=bossRound?duel.life:waveCount*waveSize;
       const enemyName=bossRound?'杨戬':'天兵';
-      const variant=rageStages[comboStage][move];
       const action=doubleForm?.active?`杨戬化身 · 受击 ${doubleForm.hits}/${yangjianFormHits}`:
         bound?'被定身':move==='Stagger'?'受击踉跄':move==='Knockdown'?'倒地':
-        hurtAge<.30?'受到攻击':bossRound&&bossEnemy?.sweepStun>0?'杨戬踉跄':rageMoves[variant]?.label??moves[move]?.label??'';
+        hurtAge<.30?'受到攻击':bossRound&&bossEnemy?.sweepStun>0?'杨戬踉跄':moves[move]?.label??'';
       const link=comboWindow();
       const canHeavy=!!link&&!link.heavy&&!comboFollow;
       const options=[];
@@ -1862,12 +1850,12 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
       if(!doubleForm?.active&&!queuedAttack&&canFollowEvade())options.push(['J','反挑']);
       if(canHeavy)options.push(['heavy','重劈']);
       if(link?.finisher&&!comboFollow){
-        if(!sweepCooldown)options.push(['R','横扫']);
-        options.push(['Q','坠星']);
+        if(!sweepCooldown&&hasRage(skillRageCost('ultimate')))options.push(['R','横扫']);
+        if(hasRage(skillRageCost('starfall')))options.push(['Q','坠星']);
       }
       const followName=comboFollow&&{heavy:'重劈',ultimate:'横扫',starfall:'坠星'}[comboFollow.kind];
       const combo=followName?[['接',followName]]:options;
-      return {health:hp,maxHealth,rage:Math.floor(rage),stage:rageStages[rageStage(rage)].label,enemyName,enemiesLeft,enemyCount,action,combo,canHeavy};
+      return {health:hp,maxHealth,rage,enemyName,enemiesLeft,enemyCount,action,combo,canHeavy};
     }
   };
 }

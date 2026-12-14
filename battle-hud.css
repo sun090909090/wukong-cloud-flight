@@ -281,8 +281,6 @@
     color:#fff0cb;
     font:800 clamp(13px,3.6dvh,16px)/1.12 system-ui,sans-serif;
   }
-  .skirmish #touch-actions #touch-strike[data-stage="腾焰"]{--attack-rim:#ffae54}
-  .skirmish #touch-actions #touch-strike[data-stage="狂怒"]{--attack-rim:#ff8756}
   .attack-icon{
     width:calc(var(--attack-size) * .70);
     height:calc(var(--attack-size) * .54);
@@ -329,6 +327,14 @@
   .skirmish #skill-buttons:has(~ #touch-actions:not([hidden])) .skill-cooldown{
     top:37%;padding:2px 4px;border-radius:4px;font-size:11px;
   }
+  .skirmish #skill-buttons:has(~ #touch-actions:not([hidden])) .skill-rage-cost{
+    top:25%;font-size:9px;
+  }
+}
+
+#skill-buttons .skill-rage-cost{
+  top:23%;padding:2px 4px;border-radius:4px;font-size:10px;
+  background:#23190fe8;
 }
 
 #rage-meter{
@@ -336,21 +342,17 @@
   font-size:12px;line-height:1.1;color:var(--heat);white-space:nowrap
 }
 #rage-meter::before{content:"怒"}
-#rage-meter[data-stage="腾焰"]{--heat:#ffad45}
-#rage-meter[data-stage="狂怒"]{--heat:#ff7848}
 .rage-track{
   flex:1;position:relative;height:8px;border:1px solid #c19b5c;
   background:#111a26ce;box-shadow:0 1px 3px #0e131b
-}
-.rage-track::after{
-  content:"";position:absolute;inset:0;
-  background:linear-gradient(90deg,transparent 35%,#fff2be 35% calc(35% + 1px),transparent calc(35% + 1px) 70%,#fff2be 70% calc(70% + 1px),transparent calc(70% + 1px))
 }
 #rage-fill{
   display:block;height:100%;transform:scaleX(0);transform-origin:left;
   background:linear-gradient(90deg,#d36822,var(--heat) 86%,#fff1be);transition:transform .13s ease-out
 }
-#rage-meter[data-stage="狂怒"] .rage-track{box-shadow:0 0 7px #ff71229e}
+#rage-meter.full-rage{--heat:#ffae48}
+#rage-meter.full-rage .rage-track{box-shadow:0 0 7px #ff71229e}
+#rage-amount{font-variant-numeric:tabular-nums}
 @media(pointer:coarse) and (max-height:600px) and (orientation:landscape){
   #rage-meter{font-size:11px;gap:4px;margin-bottom:1px}
 }
