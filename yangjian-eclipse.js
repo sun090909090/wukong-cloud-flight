@@ -38,7 +38,7 @@ export function createEclipse(scene,layer,depth,emission){
     ${emission}
     const float tau=6.2831853;
     const vec3 gold=vec3(1.,.43,.068), ivory=vec3(1.,.86,.46);
-    const vec3 tide=vec3(.006,.30,.42), cyan=vec3(.06,.82,1.);
+    const vec3 tide=vec3(.006,.30,.42), cyan=vec3(.32,.60,1.);
     float glow(float d,float w){return exp(-abs(d)/max(.0001,w));}
     float strand(float d,float w){return glow(d,max(w,.54*fwidth(d)));}
     float tick(float x){return abs(fract(x+.5)-.5);}
@@ -116,9 +116,10 @@ export function createEclipse(scene,layer,depth,emission){
       float runes=tick(12.*spin)*1.32+abs(r-edge+.43);
       float arcs=glow(r-edge+.76,.034)*step(.14,tick(spin*12.));
       float crossRay=glow(tick((a-age*.028)*24.),.04)*glow(r-edge+.46,.24);
-      vec3 tint=mix(vec3(1.,.16,.025),tide,ring);
+      // Leave the clouds visible between the outer warning and the safe center.
+      vec3 tint=vec3(1.,.16,.025)*(1.-ring);
       vec3 color=tint*band*(.34+.16*sin(5.*r-8.*age)+flash+.74*glow(r-countdown,.25));
-      color+=mix(gold,cyan,ring)*(line*1.65+crossRay+arcs+.92*strand(runes-.30,.032));
+      color+=mix(gold,cyan*.46,ring)*(line*1.65+crossRay+arcs+.92*strand(runes-.30,.032));
       color+=ivory*band*strand(r-countdown,.033)*locked;
       color+=gold*glow(r-innerRadius,.15)*.74;
       color+=ivory*glow(r-innerRadius,.026)*1.6;
@@ -129,7 +130,7 @@ export function createEclipse(scene,layer,depth,emission){
       spell+=glow(scroll,.053)*glow(r-innerRadius*.71,.14);
       vec3 flare=ivory*glow(r,.33)*2.7+gold*glow(r,.93)*1.6;
       color+=(gold*spell*.72+flare)*step(0.,coreTime)*embers;
-      color+=cyan*ring*glow(r-outerRadius,.13);
+      color+=cyan*.32*ring*glow(r-outerRadius,.08);
       // Local pools of light under the downstrokes, inside the damage band.
       float angle=tick(a*${strikes}.0)*tau/${strikes}.0;
       vec2 delta=vec2(r-${strikeRadius},angle*${strikeRadius});
@@ -175,7 +176,7 @@ export function createEclipse(scene,layer,depth,emission){
       float rain=glow(thread,.068)*glow(fract(y*.7+age*1.6+seed)-.5,.067);
       float current=glow(fract(a*20.-.34*age+.22*sin(y*15.+age*4.))-.5,.067);
       vec3 color=cyan*(rain*(1.25+flash)+current*glow(y,.15)*(.43+.9*flash));
-      color+=tide*glow(y,.085)*(.35+1.24*flash);
+      color*=.42;
       emit(color*smoothstep(.08,.57,coreTime)*(1.-smoothstep(.14,.72,ringTime))*(1.-smoothstep(.06,1.,y)));
     }`,new T.CylinderGeometry(1,1,1,112,1,true));
 
