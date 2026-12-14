@@ -84,12 +84,17 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
   .skirmish #skill-buttons .combat-skill{font-size:clamp(10px,3.12vw,14px);filter:drop-shadow(0 3px 5px #1a120b87)}
 }
 </style>
-<link rel="stylesheet" href="./battle-hud.css?v=touch-layout"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
+<link rel="stylesheet" href="./battle-hud.css?v=fullscreen"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
 </head><body><dialog id="landscape-notice" aria-labelledby="landscape-title" aria-describedby="landscape-help">
   <div class="rotate-device" aria-hidden="true"></div>
   <h2 id="landscape-title">请横过手机</h2>
   <p id="landscape-help">转至横屏即可继续游戏。若画面没有旋转，请关闭手机的竖屏锁定。</p>
 </dialog><canvas aria-label="花果山三维飞行场景"></canvas><div id="hurt-vignette" aria-hidden="true"></div><div id="yangjian-shot"><p id="yangjian-name" hidden aria-live="polite"><span>二郎显圣真君</span>杨戬</p><button id="skip-yangjian" type="button">跳过出场</button></div><div class="flight-bar" aria-label="飞行状态"><span id="hud"></span><button hidden id="pause">暂停</button></div><section id="panel"><small>FLIGHT OF WUKONG</small><h1 id="title">筋斗云</h1><p id="message">从如意金箍棒顶起飞，前往南天门。</p><p class="walk-help"><span class="walk-keys">WASD 或方向键长按 1 秒疾跑　·　Shift 立即疾跑　·　J / 左键三连，疾跑中扫挑　·　格挡、躲闪和重劈可在战斗设置中查看或改键　·　R 横扫千军　·　Q 踏云坠星　·　G 法天象地　·　F 七十二变·白龙吐焰　·　H 隐藏或显示界面</span><span class="walk-touch">左手拖动移动，拉远疾跑　·　右下角大按钮普攻，周围小按钮用于躲闪和释放技能</span></p><button id="muster" disabled>守军载入中…</button> <button id="start" disabled>模型载入中…</button><a class="practice-link" href="./combat.html">进入演武台</a></section><aside id="duel-hud" hidden><strong id="duel-name">杨戬</strong><span class="meter"><i id="duel-life"></i></span><span class="meter stance"><i id="duel-guard"></i></span><span id="duel-warning"></span></aside>
+
+<div class="mobile-fullscreen fullscreen-corner" hidden>
+  <button type="button" data-fullscreen-toggle>全屏</button>
+  <p data-fullscreen-status role="status"></p>
+</div>
 
 <aside id="battle-hud" aria-label="悟空战况">
   <div class="wukong-portrait"><img src="./assets/wukong-hud-portrait.png?v=profile" alt="" width="400" height="400"></div>
@@ -114,6 +119,10 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
   <summary id="settings-toggle"><span class="settings-medallion" aria-hidden="true"><span class="settings-gear"></span></span>设置</summary>
   <div class="battle-settings-panel">
     <div id="battle-quality-slot"></div>
+    <div class="mobile-fullscreen" hidden>
+      <button type="button" data-fullscreen-toggle>全屏</button>
+      <p data-fullscreen-status role="status"></p>
+    </div>
     <div class="battle-actions" role="group" aria-labelledby="action-hints">
       <header>
         <h2 id="action-hints">动作提示</h2>
@@ -183,7 +192,8 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
     startButton.onclick = () => window.location.assign(preview);
     document.querySelector('.practice-link').href = new URL('combat.html', preview);
   } else {
-    import('./flight.js?v=touch-layout').catch(error => {
+    import('./mobile-fullscreen.js?v=1');
+    import('./flight.js?v=fullscreen').catch(error => {
       console.error(error);
       // The WebGL fallback already explains the issue and hides this button.
       if (startButton.hidden) return;

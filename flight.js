@@ -612,6 +612,8 @@ function clearControls(){
   input.held=0;input.sprint=false;
   resetTouchStick();
 }
+document.addEventListener('fullscreenchange',clearControls);
+document.addEventListener('webkitfullscreenchange',clearControls);
 new MutationObserver(()=>{if(landscapeNotice.open)clearControls()})
   .observe(landscapeNotice,{attributes:true,attributeFilter:['open']});
 function readGroundInput(elapsed=0){

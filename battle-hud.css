@@ -87,6 +87,25 @@
   color:#f4d9b3;border-color:#8b6650;background:#4a312fc9;font:600 14px/1.2 system-ui
 }
 #battle-settings #disengage:hover{background:#652f28}
+.mobile-fullscreen button{
+  min-height:44px;padding:0 13px;border-color:#ae9063;border-radius:4px;
+  background:#222c38e8;color:#ffeac1;font:650 13px system-ui;
+  touch-action:manipulation;
+}
+.mobile-fullscreen button:active{background:#514331}
+.mobile-fullscreen button:focus-visible{outline:2px solid #ffdfa0;outline-offset:3px}
+.fullscreen-corner{
+  position:fixed;z-index:3;
+  top:max(9px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));
+  display:grid;justify-items:end;
+}
+.skirmish .fullscreen-corner,
+.mobile-fullscreen [data-fullscreen-status]:empty{display:none}
+.mobile-fullscreen [data-fullscreen-status]{
+  width:min(230px,68vw);margin:6px 0 0;padding:7px 9px;border-radius:4px;
+  background:#171f2a;color:#fff1d5;font:500 12px/1.45 system-ui;
+}
+#battle-settings .mobile-fullscreen button{width:100%}
 @media(max-width:710px){
   #battle-hud{left:4%;top:3%}
   #battle-settings{right:4%;top:3%}
