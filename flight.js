@@ -1,142 +1,202 @@
-import {gateRigAssets,createGateFighter} from './gate-fighter.js';
-import {createGateSkirmish} from './gate-skirmish.js';
-import {makeArrivalWalk,makeWalkPose} from './arrival-walk.js';
-import {brocade} from './opening-silk.js';
-import {createCloudRenderer} from './cloud-rendering.js';
+import {createComet,createSunGate} from './flight-radiance.js';
+import {enableDuelSound} from './duel-sound.js?v=storm-wake';
+import {createDescent,flightShot} from './gate-descent.js?v=comet';
+import {makeSkyPose} from './flight-pose.js?v=comet';
+import {mistLobe} from './storm-mist.js?v=fall';
+import {sweepingStrike} from './sweeping-strike.js?v=skill-links';
+import {gateWalkSpeed,gateWalkStride,gateRunSpeed,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
+import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=clinch1';
+import {createGateSkirmish} from './gate-skirmish.js?v=clinch1';
+import {makeArrivalWalk,makeWalkPose} from './arrival-walk.js?v=arena';
+import {bendCape as applyCapeBend} from './cape-bend.js?v=rise';
+import {createCloudRenderer} from './cloud-rendering.js?v=storm-wake';
 import * as T from 'three';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
-import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js';
+import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js?v=rise';
 import { attachIdleHand } from './grip-fit.js';
-import { createOpening } from './opening.js';
+import { createOpening } from './opening.js?v=guardian-fill';
 import { OBJLoader } from './vendor/addons/loaders/OBJLoader.js';
-import { createFlightCombat } from './flight-combat.js';
+import { createFlightCombat } from './flight-combat.js?v=fall';
 import { ascent,confrontation,encounterDistance } from './heaven-gate.js';
+import {createYangjianEntrance} from './yangjian-entrance.js?v=clinch1';
 const el=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})}catch(error){el('message').textContent='当前浏览器无法启动 WebGL，请开启硬件加速后重新打开。';el('start').hidden=true;throw error}
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.1,720);
 scene.fog=new T.FogExp2(0xc8d9e5,.009);
-const skylight=new T.HemisphereLight(0xc4d5f7,0x5a5261,1.05);scene.add(skylight);
+// Light returned by the cloud deck reaches the underside of the costume.
+const skylight=new T.HemisphereLight(0xcce0ff,0x9baac5,1.14);scene.add(skylight);
 const sunLight=new T.DirectionalLight(0xffdaaa,1.62);sunLight.position.set(-16,34,15);scene.add(sunLight);
 const faceLight=new T.DirectionalLight(0xf6d3a3,1.12);
-faceLight.position.set(5,7,-4);scene.add(faceLight);
+faceLight.position.set(5,7,-4);scene.add(faceLight,faceLight.target);
+// Restrict the shadow frustum to the fighters. Distant kings never enter
+// this map, and the volumetric deck handles its own contact falloff.
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=T.PCFShadowMap;
+faceLight.castShadow=true;
+faceLight.shadow.autoUpdate=false;
+// Allocate a valid depth texture before the first lit draw, even at rest.
+faceLight.shadow.needsUpdate=true;
+faceLight.shadow.mapSize.set(1024,1024);
+faceLight.shadow.normalBias=.018;
+faceLight.shadow.bias=-.00026;
+Object.assign(faceLight.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.2,far:25});
+faceLight.shadow.camera.updateProjectionMatrix();
+const keyDirection=new T.Vector3(6.5,9.1,-5.2);
 const reflection=makeReflectionMap(renderer);
+const stormReflection=makeReflectionMap(renderer,true);
 const plumeTime={value:0};
-const mats=new Map();
-function mesh(parent,geometry,color,x,y,z){if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color,flatShading:true,roughness:.84}));const m=new T.Mesh(geometry,mats.get(color));parent.add(m);m.position.set(x,y,z);return m}
 function group(parent){const p=new T.Group();parent.add(p);return p}
-const ball=new T.IcosahedronGeometry(1,1),rod=new T.CylinderGeometry(1,1,1,12);
-function shape(p,geo,c,x,y,z,a,b,d){const m=mesh(p,geo,c,x,y,z);m.scale.set(a,b,d);return m}
-const egg=(p,c,x,y,z,a,b,d)=>shape(p,ball,c,x,y,z,a,b,d);
-function stick(p,c,a,b,r){const start=new T.Vector3(...a),end=new T.Vector3(...b),diff=end.clone().sub(start);const m=shape(p,rod,c,...start.clone().lerp(end,.5).toArray(),r,diff.length(),r);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),diff.normalize());return m}
 const hero=group(scene),rider=group(hero);
-const airCombat=createFlightCombat(scene);
+const openingScale=1.42,riderFootY=.39;
+const launchDuration=1.85,climbHeight=5.6,cruiseSpeed=7.9,brakingDistance=21;
+const {clamp,smootherstep}=T.MathUtils;
+const airCombat=createFlightCombat(scene,routeHeight);
 const strikeButton=el('strike');
 const bodyCenter=new T.Vector3(),staffTip=new T.Vector3(),staffHeel=new T.Vector3();
 const feetWorld=new T.Vector3();
-const opening=createOpening(scene,camera,canvas,reflection);
+const opening=createOpening(scene,camera,canvas,reflection,renderer);
+const yangjian=createYangjianEntrance(scene,renderer,stormReflection,el('yangjian-name'));
 const atmosphere=createCloudRenderer(renderer,{terrain:true,middle:false});
-const cloudSelect=el('cloud-quality');
-let savedCloudQuality='medium';
+const cloudSelect=el('cloud-quality'),cloudOptions=el('cloud-options');
+const battleSettings=el('battle-settings'),settingsToggle=el('settings-toggle');
+const battleQualitySlot=el('battle-quality-slot'),generalQualitySlot=el('general-quality-slot');
+const playerHealth=el('player-health'),playerHealthCount=el('player-health-count'),playerHealthFill=el('player-health-fill');
+const battleOpponents=el('battle-opponents'),playerCombatState=el('player-combat-state');
+let frozenFrame=false;
+canvas.addEventListener('webglcontextrestored',()=>{frozenFrame=false});
+let savedCloudQuality=matchMedia('(pointer: coarse)').matches?'medium':'high';
 try{savedCloudQuality=localStorage.getItem('cloud-quality')||savedCloudQuality}catch{}
 const selectedCloudQuality=new URLSearchParams(location.search).get('cloud')||savedCloudQuality;
 if(atmosphere.setQuality(selectedCloudQuality))cloudSelect.value=selectedCloudQuality;
 cloudSelect.addEventListener('change',()=>{
+  frozenFrame=false;
   atmosphere.setQuality(cloudSelect.value);
   try{localStorage.setItem('cloud-quality',cloudSelect.value)}catch{}
 });
 const staff = group(scene);
 let capeCloth, updateFlightPose,updateWalkPose;
 const walk=makeArrivalWalk();
-const groundFight=createGateSkirmish(scene,reflection,signal);
-const muster=el('muster');
-let prepareGroundFighter;
+const groundFight=createGateSkirmish(scene,stormReflection,signal,atmosphere.densityMap,renderer.extensions.has('WEBGL_compressed_texture_etc'));
+const descent=createDescent(scene,stormReflection,groundFight.sweepEffect,camera);
+const muster=el('muster'),hurtVignette=el('hurt-vignette');
+let prepareGroundFighter,fighterLoading,groundLoading,groundReady=false,groundFailed=false;
+let bossLoading,bossFailed=false;
 function warmGroundFighter(){
-  if(!prepareGroundFighter)return;
-  const setup=prepareGroundFighter;prepareGroundFighter=null;
-  Promise.all([groundFight.ready,setup()]).then(([ok,fighter])=>{
-    groundFight.bind(fighter);muster.disabled=!ok;muster.textContent=ok?'迎战守军':'守军载入失败';
-  }).catch(e=>{console.error('对战角色加载失败',e);muster.textContent='对战角色载入失败'});
+  if(groundLoading||groundReady||!prepareGroundFighter)return;
+  groundFailed=false;
+  fighterLoading??=prepareGroundFighter().catch(error=>{fighterLoading=null;throw error});
+  groundLoading=Promise.all([groundFight.loadGuards(),fighterLoading]).then(([ready,fighter])=>{
+    groundReady=ready;
+    if(ready)groundFight.bind(fighter);
+    groundFailed=!ready;
+  }).catch(error=>{
+    groundFailed=true;console.error('对战角色加载失败',error);
+  }).finally(()=>{groundLoading=null;syncFightUI(true)});
+  syncFightUI(true);
 }
 let lastFightUI='';
+const duelHud=el('duel-hud');
+const dragonButton=el('dragon-form');
+const dragonCooldownLabel=el('dragon-cooldown');
+const comboHint=el('combo-hint'),heavyButton=el('heavy-strike');
+const formButtons=[
+  {button:el('starfall'),key:'Q',normal:'踏云坠星',form:'九霄雷动',skill:'storm',timer:el('starfall-cooldown')},
+  {button:el('great-sage'),key:'G',normal:'法天象地',form:'天眼·破界',skill:'judgment',timer:el('sage-cooldown')},
+  {button:el('army-sweep'),key:'R',normal:'横扫千军',form:'流云·回澜',skill:'riptide',timer:el('sweep-cooldown')},
+];
+for(const entry of formButtons)entry.label=entry.button.children[1];
+function showOpponent(){
+  const state=groundFight.opponent;
+  duelHud.hidden=!state;
+  if(!state)return;
+  const title=state.broken?'破势':state.enraged?'显圣真君':'杨戬';
+  if(el('duel-name').textContent!==title)el('duel-name').textContent=title;
+  duelHud.classList.toggle('broken',state.broken);
+  el('duel-life').style.transform='scaleX('+state.life+')';
+  el('duel-guard').style.transform='scaleX('+state.guard+')';
+}
+function wakeSound(){
+  if(mode==='encounter'||mode==='yangjian')enableDuelSound();
+}
+window.addEventListener('pointerdown',wakeSound);
+window.addEventListener('keydown',wakeSound);
+
 function syncFightUI(force=false){
-  const state=groundFight.phase;
-  const key=mode+'|'+state+'|'+groundFight.status+'|'+muster.disabled;
+  if(mode!=='encounter')return;
+  showOpponent();
+  const state=groundFight.phase,active=state==='active';
+  if(!active)document.body.classList.remove('clean-view');
+  const dragonCooldown=groundFight.dragonCooldown;
+  const sageCooldown=groundFight.sageCooldown,sweepCooldown=groundFight.sweepCooldown;
+  const form=active?groundFight.yangjianForm:null;
+  const hud=active?groundFight.playerHud:null;
+  const key=[state,dragonCooldown,sageCooldown,sweepCooldown,form?.storm,form?.judgment,form?.riptide,hud?.health,hud?.combo,hud?.canHeavy,
+    hud?.enemyName,hud?.enemiesLeft,hud?.action,groundReady,groundFailed,Boolean(bossLoading),bossFailed].join('|');
   if(!force&&lastFightUI===key)return;
   lastFightUI=key;
-  document.body.classList.toggle('skirmish',mode==='encounter'&&state==='active');
-  if(mode!=='encounter')return;
-  strikeButton.hidden=state!=='active';
-  if(!muster.disabled)muster.textContent=state==='waiting'?'迎战守军':'重新挑战';
-  el('title').textContent=state==='won'?'守军已退':state==='lost'?'败下阵来':'南天门前';
-  el('gate-status').textContent=state==='active'?groundFight.status:'';
-}
-muster.onclick=()=>{if(mode==='encounter'&&groundFight.begin(hero.position)){syncFightUI()}};
-el('disengage').onclick=()=>{if(mode==='encounter'){groundFight.reset();keys.clear();drag=null;syncFightUI(true);signal('已退出交战')}};
-const crosswind={value:0},capeClock={value:0};
-function bendCape(mesh,turn={value:0}){
-  const {material,geometry}=mesh,{position,uv}=geometry.attributes;
-  const weave=new Float32Array(position.count*2),seams=new Map();
-  const key=i=>[position.getX(i),position.getY(i),position.getZ(i)].join('/');
-  for(let i=0;i<uv.count;i++){
-    const v=uv.getY(i);
-    if(v>.945)continue;
-    const width=T.MathUtils.clamp(((uv.getX(i)%.5)-.01)/.47,0,1)*2-1;
-    const length=T.MathUtils.clamp((.94-v)/.93,0,1);
-    seams.set(key(i),[width,length]);
+  document.body.classList.toggle('skirmish',active);
+  const qualitySlot=active?battleQualitySlot:generalQualitySlot;
+  if(cloudOptions.parentElement!==qualitySlot)qualitySlot.append(cloudOptions);
+  if(!active)battleSettings.open=false;
+  if(hud){
+    playerHealthCount.textContent=`${hud.health} / ${hud.maxHealth}`;
+    playerHealth.setAttribute('aria-valuenow',hud.health);
+    playerHealth.setAttribute('aria-valuemax',hud.maxHealth);
+    playerHealthFill.style.transform=`scaleX(${hud.health/hud.maxHealth})`;
+    battleOpponents.textContent=`${hud.enemyName} ${hud.enemiesLeft} / ${hud.enemyCount}`;
+    playerCombatState.hidden=!hud.action;
+    playerCombatState.textContent=hud.action;
+    comboHint.hidden=!hud.combo;
+    comboHint.textContent=hud.combo;
   }
-  for(let i=0;i<uv.count;i++)weave.set(seams.get(key(i))||[0,0],2*i);
-  geometry.setAttribute('clothCoord',new T.BufferAttribute(weave,2));
-  const pattern=brocade();
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.brocade={value:pattern};shader.uniforms.gateTurn=turn;
-    shader.uniforms.crosswind=crosswind;shader.uniforms.capeClock=capeClock;
-    shader.fragmentShader='uniform sampler2D brocade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      vec2 clothUV=vec2((mod(vMapUv.x,.5)-.01)/.47,(vMapUv.y-.01)/.93);
-      float thread=texture2D(brocade,clamp(clothUV,0.,1.)).a*step(vMapUv.y,.94);
-      diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.55,.96,.86),vec3(.68,.32,.077),thread*.92);
-    `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      roughnessFactor=mix(.66,.38,thread);`).replace('#include <normal_fragment_maps>',`
-      #include <normal_fragment_maps>
-      vec3 folded=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));
-      normal=normalize(mix(normal,faceforward(folded,-normalize(vViewPosition),folded),.58));
-    `);
-    shader.vertexShader='attribute vec2 clothCoord;uniform float crosswind,capeClock,gateTurn;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
-      #include <beginnormal_vertex>
-      float tail=smoothstep(.13,1.32,length(position.xz-vec2(0.,-.07)));
-      float turn=crosswind*(.11+.09*tail)*smoothstep(.0,.48,tail);
-      mat2 twist=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
-      objectNormal.xz=twist*objectNormal.xz;
-      #ifdef USE_TANGENT
-        objectTangent.xz=twist*objectTangent.xz;
-      #endif
-    `).replace('#include <morphtarget_vertex>',`
-      #include <morphtarget_vertex>
-      transformed.xz=vec2(0.,-.07)+twist*(transformed.xz-vec2(0.,-.07));
-      transformed.y-=tail*tail*crosswind*(.39+.11*sin(1.72*capeClock-4.5*tail));
-      float fly=1.-crosswind;
-      float hem=clamp((position.x+.03)/1.82,0.,1.);
-      float fan=sin(16.*position.y+5.4*position.x-.45*sin(capeClock*1.7));
-      transformed.x+=fly*tail*(.48+.13*fan);
-      transformed.y+=fly*tail*(-.32+.13*fan-.13*sin(6.4*hem));
-      transformed.z+=fly*tail*(.15*fan+.055*sin(capeClock*2.14-6.*tail));
-      float u=clothCoord.x,t=clothCoord.y;
-      vec3 hanging=vec3(u*(.17+.20*t)+.09*t,
-        1.223+.021*u*u-1.01*t+.035*t*cos(u*5.),
-        -.069-.31*t-.10*sin(t*3.14159)+(.013+.032*t)*sin(u*8.+t*2.-.34*sin(capeClock)));
-      // Keep the collar pinned while the hem settles behind the back.
-      hanging.x+=gateTurn*t*t;
-      transformed=mix(transformed,hanging,crosswind*smoothstep(0.,.19,t));
-
-    `);
-  };
+  el('block').disabled=!!form;
+  heavyButton.disabled=!hud?.canHeavy;
+  strikeButton.hidden=true;
+  for(const {button,label,key,normal,form:transformed,skill,timer} of formButtons){
+    const name=form?transformed:normal;
+    const cooldown=form?.[skill]??(skill==='judgment'?sageCooldown:skill==='riptide'?sweepCooldown:0);
+    label.textContent=name;
+    timer.textContent=cooldown?`${cooldown}s`:'';
+    button.title=`${key} ${name}`;
+    button.disabled=cooldown>0;
+  }
+  dragonButton.disabled=!!form||dragonCooldown>0;
+  dragonButton.title='F 七十二变';
+  dragonCooldownLabel.textContent=form?` ${form.hits}/${form.max}`:dragonCooldown?` ${dragonCooldown}s`:'';
+  const labels={waiting:'迎战天兵',lost:'再战天兵',cleared:bossFailed?'重试加载杨戬':'杨戬即将登场…',
+    'boss-lost':'再战杨戬',won:'重开南天门'};
+  muster.disabled=!groundReady&&!groundFailed||state==='cleared'&&!bossFailed;
+  muster.textContent=groundReady?(labels[state]??'迎战天兵'):groundFailed?'重试载入天兵':'天兵载入中…';
+  const titles={waiting:'南天门前',lost:'败下阵来',cleared:'天兵已清','boss-lost':'杨戬胜出',won:'杨戬败退'};
+  el('title').textContent=titles[state]??'南天门前';
+  const messages={waiting:'两队天兵将从四面合围。清场后，杨戬亲自迎战。',lost:'可以重新迎战天兵。',
+    cleared:bossFailed?'杨戬资源载入失败，可以重试。':'杨戬即将现身。','boss-lost':'天兵已清，可以直接再战杨戬。',won:'已击退天兵与杨戬。'};
+  if(messages[state])el('message').textContent=messages[state];
 }
+muster.onclick=()=>{
+  if(mode!=='encounter')return;
+  if(!groundReady){warmGroundFighter();return}
+  if(groundFight.phase==='boss-lost'){
+    yangjian.reset();groundFight.retryBoss();summonBoss();return;
+  }
+  if(groundFight.phase==='cleared'){summonBoss();return}
+  yangjian.reset();
+  if(groundFight.begin(hero.position))syncFightUI();
+};
+el('disengage').onclick=()=>{
+  if(mode!=='encounter')return;
+  groundFight.reset();yangjian.reset();clearControls();
+  syncFightUI(true);signal('已退出交战');
+};
+const crosswind={value:0},capeClock={value:0};
+const airstream={value:new T.Vector4()};
+const bendCape=(mesh,turn)=>applyCapeBend(mesh,crosswind,capeClock,turn,undefined,null,airstream);
 async function loadStaff(){
-  const [object,texture]=await Promise.all([
+  const [object,texture,frieze]=await Promise.all([
     new OBJLoader().loadAsync('./assets/staff.obj'),
-    new T.TextureLoader().loadAsync('./assets/staff-color.webp')
+    new T.TextureLoader().loadAsync('./assets/staff-color.webp'),
+    new T.TextureLoader().loadAsync('./assets/pillar-dragon-frieze.webp')
   ]);
   texture.colorSpace=T.SRGBColorSpace;
   texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -154,14 +214,13 @@ async function loadStaff(){
   material.onBeforeCompile=shader=>{
     mist(shader);
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float edge=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.3);
+      float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.3);
       vec3 gateDir=normalize(mat3(viewMatrix)*vec3(.24,.38,-.89));
       float rim=edge*(.14+.86*max(0.,dot(normal,gateDir)));
       outgoingLight=outgoingLight*vec3(1.18,1.01,.80)+vec3(.81,.32,.055)*rim;
       #include <opaque_fragment>
     `);
   };
-  const frieze=await new T.TextureLoader().loadAsync('./assets/pillar-dragon-frieze.webp');
   frieze.colorSpace=T.SRGBColorSpace;frieze.wrapS=T.RepeatWrapping;frieze.anisotropy=8;
   const carved=material.clone();
   carved.onBeforeCompile=shader=>{
@@ -194,13 +253,13 @@ async function loadStaff(){
   return object;
 }
 async function loadRider() {
-  const button = el('start');
   try {
     const loader=new GLTFLoader();
     const [asset,staffSource,cape,handAsset]=await Promise.all([loader.loadAsync('./assets/孙悟空.glb'),loadStaff(),loader.loadAsync('./assets/crimson-cape.glb'),loader.loadAsync('./assets/idle-right-grip.glb')]);
     const model = asset.scene;
+    yangjian.bindWalk(asset);
+    yangjian.prepare();
     const gateAssets=gateRigAssets(asset,handAsset,cape,staffSource);
-    prepareGroundFighter=()=>createGateFighter(renderer,reflection,gateAssets,hero,model,bendCape);
     model.traverse(node=>{if(node.isSkinnedMesh)finishCostume(node,plumeTime,reflection)});
     const bounds = new T.Box3().setFromObject(model, true);
     const height = bounds.max.y - bounds.min.y;
@@ -271,46 +330,25 @@ async function loadRider() {
     const weapon=staffSource.clone();
     weapon.traverse(part=>{if(part.isMesh)part.material=staffSource.handheldMaterial});
     const axis=new T.Vector3(-.72,.91,.31).normalize();
-    const openingAxis=new T.Vector3(-.92,.82,.24).normalize();
+    // Angle the short end away from the back so the windblown cape stays
+    // behind the shaft. The wrist and its attached grip turn together.
+    const openingAxis=new T.Vector3(-.92,.82,.55).normalize();
     const grip=attachIdleHand(mesh,bones.RightHand,handAsset.scene,axis,scene);
     weapon.position.copy(grip).addScaledVector(axis,.53);
     weapon.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),axis);
     weapon.scale.set(3.45,2.05,2.05);
     scene.add(weapon);bones.RightHand.attach(weapon);
     const wristBone=bones.RightHand;
-    const wristInFlight=wristBone.quaternion.clone();
+    const wristBlend=new T.Quaternion();
     const wristAtRest=wristBone.parent.getWorldQuaternion(new T.Quaternion()).invert()
       .multiply(new T.Quaternion().setFromUnitVectors(axis,openingAxis))
       .multiply(wristBone.getWorldQuaternion(new T.Quaternion()));
     const flightGrip=weapon.position.clone();
     const openingGrip=wristBone.worldToLocal(grip.clone().addScaledVector(axis,-.37));
-    // Record the tucked limbs with the rider upright. The flight lean then
-    // carries the whole pose, including the hand, staff and their contact.
-    const flightJoints = [];
-    for (const [name, child, direction] of [
-      ['LeftUpLeg','LeftLeg',[-.16,-1,-.42]],
-      ['LeftLeg','LeftFoot',[.10,-1,1.54]],
-      ['LeftFoot','LeftToeBase',[.09,-.9,.49]],
-      ['RightUpLeg','RightLeg',[.19,-1,.20]],
-      ['RightLeg','RightFoot',[.08,-1,.72]],
-      ['RightFoot','RightToeBase',[.08,-.95,.36]],
-      ['LeftArm','LeftForeArm',[-.47,-1,.68]],
-      ['LeftForeArm','LeftHand',[-.32,-1,.28]],
-      ['Head','headfront',[0,.38,-1]],
-    ]) {
-      const bone = bones[name];
-      const target = bones[child] ?? model.getObjectByName(child);
-      if (!bone || !target) continue;
-      bones[child] ??= target;
-      const rest = bone.quaternion.clone();
-      aim(name,child,new T.Vector3(...direction));
-      flightJoints.push({bone,rest,flight:bone.quaternion.clone()});
-    }
-    for (const {bone,rest} of flightJoints) bone.quaternion.copy(rest);
-    const pivot = rider.worldToLocal(bones.Hips.getWorldPosition(new T.Vector3()));
-    const pivotOffset = new T.Vector3(), otherFoot = new T.Vector3();
+    const pivot=rider.worldToLocal(bones.Hips.getWorldPosition(new T.Vector3()));
+    const skyPose=makeSkyPose(bones,hero,rider,weapon,grip,pivot);
+    const otherFoot=new T.Vector3();
     const {RightArm:upper,RightForeArm:forearm,RightHand:wrist,Spine1:chest,Spine2:shoulders}=bones;
-    const rest=[upper,forearm,wrist,chest,shoulders].map(bone=>[bone,bone.quaternion.clone()]);
     // Relative to the right shoulder: wrist position, shaft direction, and blend weight.
     const swing=new T.LinearInterpolant([0,.12,.18,.25,.34,.42,.59],[
       .50,.17,.24, .94,.31,.25, 0,
@@ -324,9 +362,9 @@ async function loadRider() {
     const shoulder=new T.Vector3(),elbow=new T.Vector3(),hand=new T.Vector3(),target=new T.Vector3();
     const reach=new T.Vector3(),pole=new T.Vector3(),direction=new T.Vector3(),originalAxis=new T.Vector3();
     const heroRotation=new T.Quaternion(),wristRotation=new T.Quaternion(),turn=new T.Quaternion();
-    function poseSwing(time){
+    function poseSwing(time,influence){
       const [x,y,z,sx,sy,sz,weight]=swing.evaluate(time);
-      const blend=T.MathUtils.smoothstep(weight,0,1);
+      const blend=T.MathUtils.smoothstep(weight,0,1)*influence;
       chest.rotateY(-.19*sx*blend);shoulders.rotateY(-.26*sx*blend);
       upper.getWorldPosition(shoulder);forearm.getWorldPosition(elbow);wrist.getWorldPosition(hand);
       const upperLength=shoulder.distanceTo(elbow),forearmLength=elbow.distanceTo(hand);
@@ -352,25 +390,21 @@ async function loadRider() {
       wrist.quaternion.copy(turn.invert().multiply(wristRotation));
     }
     updateWalkPose=makeWalkPose(bones,hero,aim);
-    let blend = 0;
-    updateFlightPose = (airborne,dt,time,swingTime,arrival) => {
-      if (!airborne) {
+    updateFlightPose = (intro,departure,landing,time,swingTime) => {
+      if (intro) {
         wristBone.quaternion.copy(wristAtRest);
         weapon.position.copy(openingGrip);
         return;
       }
-      blend = T.MathUtils.damp(blend,1,7.2,dt);
-      const flying=blend*(1-arrival)*T.MathUtils.smoothstep(launch,0,.95);
-      for (const {bone,rest,flight} of flightJoints) bone.quaternion.slerpQuaternions(rest,flight,flying);
-      const pitch = -.82 + .012 * Math.sin(time * 2.0);
-      rider.rotation.x = pitch*flying;
-      pivotOffset.copy(pivot).applyQuaternion(rider.quaternion);
-      rider.position.copy(pivot).sub(pivotOffset);
-      for(const [bone,rotation] of rest)bone.quaternion.copy(rotation);
-      const release=T.MathUtils.smoothstep(launch,0,.82);
-      wristBone.quaternion.slerpQuaternions(wristAtRest,wristInFlight,release);
+      const scale=T.MathUtils.lerp(openingScale,1,departure);
+      rider.scale.setScalar(scale);
+      skyPose(launch,dive,touchdown,scale,vx,vy);
+      const release=smootherstep(launch,.44,1.43);
+      if(launch<.32)wristBone.quaternion.slerpQuaternions(wristAtRest,wristBlend.copy(wristBone.quaternion),smootherstep(launch,0,.32));
       weapon.position.lerpVectors(openingGrip,flightGrip,release);
-      if(swingTime!==null && arrival<.7)poseSwing(swingTime);
+      // Complete the last playable swing before the off-hand catches the shaft.
+      const swingInfluence=departure*(1-smootherstep(dive,.25,.43));
+      if(swingTime!==null&&swingInfluence>0)poseSwing(swingTime,swingInfluence);
       chest.getWorldPosition(bodyCenter);
       weapon.localToWorld(staffTip.set(.5,0,0));
       weapon.localToWorld(staffHeel.set(-.5,0,0));
@@ -378,50 +412,105 @@ async function loadRider() {
       bones.LeftFoot.getWorldPosition(otherFoot);
       feetWorld.lerp(otherFoot,.5);
     };
+    const standingPose=new Map(Object.values(bones).filter(b=>b.isBone).map(b=>[b.name,b.quaternion.clone()]));
+    prepareGroundFighter=()=>createGateFighter(renderer,stormReflection,gateAssets,hero,model,standingPose);
     // Enlarge the opening pose around the soles resting on the staff cap.
-    rider.scale.setScalar(1.42);
-    rider.position.y=.39*(rider.scale.y-1);
+    rider.scale.setScalar(openingScale);
+    rider.position.y=riderFootY*(openingScale-1);
     opening.bind(model);
-    button.disabled = false;
-    button.textContent = '跃入云海　→';
+    return true;
   } catch (error) {
     console.error(error);
-    el('message').textContent = '角色模型载入失败，请刷新页面重试。';
-    button.textContent = '载入失败';
+    return false;
   }
 }
-loadRider();
+const riderLoading=loadRider();
+let flightPreparation;
+function prepareFlight(){
+  if(flightPreparation)return;
+  const button=el('start'),message=el('message');
+  button.disabled=true;
+  button.textContent='准备飞行…';
+  message.textContent='正在载入悟空。';
+  opening.prepareLaunchPoint();
+  const ranks=descent.load();
+  // Fetch the shared soldier library while the rider's rig is loading.
+  groundFight.loadGuards();
+  flightPreparation=riderLoading.then(async riderReady=>{
+    if(!riderReady){
+      message.textContent='悟空载入失败，请刷新页面重试。';
+      button.textContent='载入失败';
+      return;
+    }
+    warmGroundFighter();
+    message.textContent='正在准备云海和南天门。';
+    // Start the first GPU draws before launch. Slow network requests for
+    // optional combat assets must never block takeoff indefinitely.
+    const warm=Promise.all([ranks,groundLoading]).then(()=>{
+      if(mode==='intro')atmosphere.warmEffects(scene,camera,groundFight.sweepEffect);
+    }).catch(error=>console.warn('飞行预热失败',error));
+    await Promise.race([warm,new Promise(resolve=>setTimeout(resolve,3000))]);
+    button.disabled=false;
+    message.textContent='从如意金箍棒顶起飞，前往南天门。';
+    button.textContent='跃入云海　→';
+  }).finally(()=>{flightPreparation=null});
+}
+prepareFlight();
 const ringCount=2;
-const hoopGeo=new T.TorusGeometry(2.55,.057,9,56),gates=[];
-const hoopMaterial=new T.MeshBasicMaterial({color:0xffca77,transparent:true,opacity:.68,depthWrite:false});
+const comet=createComet(atmosphere),gates=[];
 for(let i=0;i<ringCount;i++){
   const ring=group(scene);
-  ring.add(new T.Mesh(hoopGeo,hoopMaterial));
+  const hoop=createSunGate(atmosphere);
   const storm=group(ring);
   storm.position.set(5,-.5,0);
-  for(let j=0;j<4;j++)egg(storm,0x505969,(j-1.5)*.72,Math.sin(j),0,1.2,.94,1);
-  stick(storm,0xf3bc45,[0,-.4,0],[-.46,-1.5,0],.13);
+  const lobes=[[-1.13,-.08,1.35,.84],[1.04,.05,1.48,.97],[.08,.52,1.64,1.13]];
+  for(const [j,[px,py,w,h]] of lobes.entries()){
+    const puff=mistLobe(atmosphere.densityMap,.36+j*.43+i*.28);
+    puff.position.set(px,py,j*.07);puff.scale.set(w,h,1);storm.add(puff);
+  }
+  ring.userData.hoop=hoop;
+  ring.userData.storm=storm;
   gates.push(ring);
 }
 const chasePosition=new T.Vector3(),chaseLook=new T.Vector3(),chaseCamera=new T.PerspectiveCamera();
-const clamp=T.MathUtils.clamp,keys=new Set();let mode='intro',dist=0,x=0,y=3,vx=0,vy=0,score=0,crushed=0,lives=3,age=0,windTime=0,msgTime=0,drag=null,launch=0,dwell=0,previous=performance.now();
+const dragonLook=new T.Vector3(),dragonCamera=new T.Vector3();
+const keys=new Set();let mode='intro',dist=0,x=0,y=3,vx=0,vy=0,score=0,crushed=0,lives=3,age=0,windTime=0,msgTime=0,drag=null,launch=0,previous=performance.now();
+
+let dive=0,touchdown=0,descentStart=-1,afterLanding=0;
+const dropSeconds=2.75,arrivalHold=2.24;
+function routeHeight(distance){
+  const glide=1.65*smootherstep(distance,42,65)*(1-smootherstep(distance,68,encounterDistance));
+  // Tangentially join the climb to the cloud ramp. The first ring and
+  // incoming rocks use this same route, so levelling off never costs height.
+  const ramp=ascent(distance),climb=climbHeight+.042*distance;
+  const blend=Math.max(0,2-Math.abs(ramp-climb));
+  return Math.max(ramp,climb)+blend*blend/8+glide;
+}
 function placeGate(p,id){
   const along=(id+1)*32;
   p.userData.id=id;
-  p.position.set(Math.sin(id*1.58)*7,3+ascent(along)+Math.sin(id*1.13)*3,dist-along);
+  p.position.set(Math.sin(id*1.58)*7,3+routeHeight(along)+Math.sin(id*1.13)*3,dist-along);
   p.visible=id<ringCount;
+  p.userData.hoop.visible=false;
 }
 function reset(){
-  dist=score=crushed=vx=vy=x=launch=dwell=0;
-  y=lives=3;walk.reset();groundFight.reset();document.body.classList.remove('skirmish');
+  dist=score=crushed=vx=vy=x=launch=dive=touchdown=afterLanding=0;
+  descentStart=-1;descent.reset();
+  y=lives=3;walk.reset();groundFight.reset();yangjian.reset();document.body.classList.remove('skirmish','yangjian-entrance');
+  bossFailed=false;
   atmosphere.emit(0,null);airCombat.reset();gates.forEach(placeGate);el('feedback').textContent='';msgTime=0;
 }
-function hud(){el('hud').textContent=mode==='encounter'?'南天门前　/　四大天王':'金环 '+score+' / '+ringCount+'　碎石 '+crushed+'　'+Math.floor(dist)+' / '+encounterDistance+' 丈　'+'♥'.repeat(lives)}
+function hud(){
+  const label=mode==='encounter'?'南天门前　/　四大天王':
+    '金环 '+score+' / '+ringCount+'　碎石 '+crushed+'　'+Math.floor(dist)+' / '+encounterDistance+' 丈　'+'♥'.repeat(lives);
+  const node=el('hud');
+  if(node.textContent!==label)node.textContent=label;
+}
 function play(){
+  frozenFrame=false;
+  previous=performance.now();
   if(mode==='intro'){
-    warmGroundFighter();opening.leave();
-    rider.scale.setScalar(1);
-    rider.position.set(0,0,0);
+    warmGroundFighter();descent.load();opening.leave();
   }
   if(mode!=='paused'){
     if(mode!=='intro')camera.position.set(0,5.2,22.8);
@@ -431,7 +520,7 @@ function play(){
   mode='play';document.body.classList.add('flying');el('panel').hidden=true;el('pause').hidden=strikeButton.hidden=false;hud()
 }
 function stop(next){
-  mode=next;keys.clear();drag=null;
+  mode=next;clearControls();
   document.body.classList.toggle('encounter',next==='encounter');
   el('panel').hidden=false;el('pause').hidden=strikeButton.hidden=true;
   el('title').textContent={paused:'云间小憩',encounter:'南天门前',over:'跌落云端'}[next];
@@ -439,155 +528,40 @@ function stop(next){
   el('start').textContent=next==='paused'?'继续飞行　→':'再飞一次　→';
   if(next==='encounter'){airCombat.reset();syncFightUI(true)}
 }
-el('start').onclick=play;el('pause').onclick=()=>stop('paused');onblur=()=>{keys.clear();drag=null;if(mode==='play')stop('paused')};
-function attack(kind='light'){
-  if(mode==='play'&&kind==='light')airCombat.attack();
-  if(mode==='encounter'){
-    if(groundFight.phase==='waiting')muster.click();
-    groundFight.attack(hero,walk,kind);
-  }
+function finishBossEntrance(){
+  yangjian.finish(camera);
+  document.body.classList.remove('yangjian-entrance');
+  stop('encounter');
+  if(groundFight.beginBoss(yangjian.combat))yangjian.engage();
+  syncFightUI(true);
 }
-strikeButton.onclick=()=>attack();
-el('heavy-strike').onclick=()=>attack('heavy');
-canvas.addEventListener('contextmenu',e=>{if(mode==='encounter'&&groundFight.phase==='active')e.preventDefault()});
-onkeydown=e=>{
-  if(e.target===cloudSelect)return;
-  const k=e.key.toLowerCase();
-  if(k==='j'||(k==='k'&&mode==='encounter')){
-    if(!e.repeat)attack(k==='k'?'heavy':'light');
-    return;
-  }
-  if(k.startsWith('arrow'))e.preventDefault();
-  keys.add(k);
-  if(!e.repeat&&k==='escape'){if(mode==='play')stop('paused');else if(mode==='paused')play();}
-};
-onkeyup=e=>keys.delete(e.key.toLowerCase());
-canvas.onpointerdown=e=>{
-  if(e.button===2&&mode==='encounter'&&groundFight.phase==='active'){attack('heavy');return}
-  if((mode!=='play'&&mode!=='encounter')||drag||e.button!==0)return;
-  canvas.setPointerCapture(e.pointerId);
-  drag={id:e.pointerId,a:e.clientX,b:e.clientY,x,y,tx:x,ty:y,moved:false};
-};
-canvas.onpointermove=e=>{
-  if(drag?.id!==e.pointerId)return;
-  const dx=e.clientX-drag.a,dy=e.clientY-drag.b;
-  drag.moved ||= Math.hypot(dx,dy)>6;
-  if(mode==='encounter'){drag.wx=dx/52;drag.wf=-dy/52;return;}
-  if(drag.moved){drag.tx=drag.x+dx*28/innerWidth;drag.ty=drag.y-dy*18/innerHeight;}
-};
-canvas.onpointerup=e=>{
-  if(drag?.id!==e.pointerId)return;
-  if(!drag.moved&&e.pointerType==='mouse')attack();
-  drag=null;
-};
-canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null;};
-function signal(msg){msgTime=1;el('feedback').textContent=msg}
-function update(dt){
-  const right=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
-  const up=Number(keys.has('arrowup')||keys.has('w'))-Number(keys.has('arrowdown')||keys.has('s'));
-  const settle=T.MathUtils.smoothstep(dist,54,encounterDistance-1);
-  const steerX=drag?.moved?clamp((drag.tx-x)*6,-16,16):right*12;
-  const steerY=drag?.moved?clamp((drag.ty-y)*6,-12,12):up*9;
-  vx=T.MathUtils.damp(vx,T.MathUtils.lerp(steerX,-3.6*x,settle),8,dt);
-  vy=T.MathUtils.damp(vy,T.MathUtils.lerp(steerY,3.6*(3-y),settle),8,dt);
-  x=clamp(x+vx*dt,-13,13);y=clamp(y+vy*dt,-3,10);
-  launch+=dt;
-  const speed=T.MathUtils.lerp(19,5.5,settle)*T.MathUtils.smoothstep(launch,0,1.32);
-  dist=Math.min(encounterDistance,dist+speed*dt);
-  for(const p of gates){
-    const old=p.position.z;
-    p.position.z=dist-(p.userData.id+1)*32;
-    if(p.visible&&old<0&&p.position.z>=0){
-      const altitude=y+ascent(dist);
-      if(Math.hypot(x-p.position.x,altitude-p.position.y)<2.5){score++;signal('穿环 +1')}
-      else if(Math.hypot(x-p.position.x-5,altitude-p.position.y+.5)<2.35){lives--;signal('撞上雷云');if(!lives)stop('over')}
+function summonBoss(){
+  if(mode!=='encounter'||groundFight.phase!=='cleared'||bossLoading)return;
+  bossFailed=false;
+  const stage=()=>{
+    if(mode!=='encounter'||groundFight.phase!=='cleared')return;
+    if(!yangjian.ready){
+      bossFailed=true;syncFightUI(true);return;
     }
-    if(p.position.z>.75)p.visible=false;
-  }
-  if(dist>=encounterDistance)dwell+=dt;
+    if(!yangjian.start(camera,opening.launchPoint,hero.position)){
+      yangjian.land(hero.position);finishBossEntrance();return;
+    }
+    mode='yangjian';
+    clearControls();
+    el('pause').hidden=strikeButton.hidden=true;
+    el('panel').hidden=true;
+    el('feedback').textContent='';
+    document.body.classList.remove('skirmish');
+    document.body.classList.add('yangjian-entrance');
+    yangjian.update(0,camera);
+  };
+  if(yangjian.ready&&opening.launchPoint){stage();return}
+  bossLoading=Promise.all([yangjian.prepare(),opening.prepareLaunchPoint()]).then(stage).finally(()=>{
+    bossLoading=null;syncFightUI(true);
+  });
+  syncFightUI(true);
 }
-function resize(){
-  renderer.setSize(innerWidth,innerHeight,false);
-  camera.aspect=innerWidth/innerHeight;
-  camera.updateProjectionMatrix();
-  const staffWidth=1+.60*T.MathUtils.smoothstep(camera.aspect,.60,1.65);
-  staff.scale.set(staffWidth,1.82,staffWidth);staff.position.y=2.61*(1-staff.scale.y);
-  opening.resize();
-}
-onresize=resize;resize();reset();
-function frame(now){const dt=Math.max(0,Math.min((now-previous)/1000,.05));previous=now;
-if(mode==='battle'){
-  windTime+=dt;
-  opening.update(windTime,dist,false,false);
-  atmosphere.render(scene,camera,dist,windTime);
-  requestAnimationFrame(frame);
-  return;
-}
-if(mode==='intro'||mode==='play')age+=dt;if(mode==='play'){update(dt);if(mode==='play')airCombat.advance(dt);if((msgTime-=dt)<=0)el('feedback').textContent=''}
-const intro=mode==='intro';
-const walking=mode==='encounter';
-if(walking){
-  const right=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
-  const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
-  const planting=groundFight.attacking;
-  walk.move(planting?0:right+(drag?.moved?drag.wx||0:0),planting?0:forward+(drag?.moved?drag.wf||0:0),dt);
-}
-const approach=confrontation(dist);
-const altitude=y+ascent(dist)-.34*approach;
-sunLight.intensity=T.MathUtils.lerp(1.62,.32,approach);
-faceLight.intensity=T.MathUtils.lerp(1.12,.56,approach);
-skylight.intensity=T.MathUtils.lerp(1.05,.46,approach);
-const lift=mode==='play'?Math.sin(age*1.45)*.024*(1-approach):0;
-hero.position.set(x+(walking?walk.x:0),altitude+lift,walking?walk.z:0);
-hero.rotation.set(-vy*.015,walking?walk.yaw:intro?.04:-vx*.025,-vx*.023);
-rider.visible=!(walking&&groundFight.phase==='active');
-if(rider.visible)updateFlightPose?.(!intro,mode==='play'?dt:0,age,walking?null:airCombat.swingTime,approach);
-if(walking){
-  if(rider.visible)updateWalkPose?.(walk);
-  groundFight.tick(dt,hero,walk,staffTip,staffHeel,camera);
-  syncFightUI();
-  if((msgTime-=dt)<=0)el('feedback').textContent='';
-}
-if(mode==='play' && dist<encounterDistance-4){
-  const {crushed:broken,hits,warning}=airCombat.step(dt,dist,bodyCenter,staffTip,staffHeel);
-  crushed+=broken;
-  if(hits){lives=Math.max(0,lives-hits);signal('被飞石击中');if(!lives)stop('over');}
-  else if(broken)signal(broken===1?'击碎飞石！':'击碎飞石 ×'+broken);
-  else if(warning)signal('飞石靠近 · 准备挥棍');
-}
-if(!intro)hud();
-if(intro||mode==='play'||mode==='encounter')windTime+=dt;
-if(capeCloth){
-  crosswind.value=T.MathUtils.damp(crosswind.value,Math.max(approach,.25*T.MathUtils.smoothstep(launch,0,1.6)),2.8,(mode==='paused'||mode==='over')?0:dt);capeClock.value=windTime;
-  const airflow=(1-approach)*T.MathUtils.smoothstep(launch,0,1.6);
-  const strength=(.39+.12*airflow)*(1-.84*approach);
-  const gust=.67*Math.sin(windTime*.96)+.23*Math.sin(windTime*1.86+.8)+.10*Math.sin(windTime*.38);
-  const trailing=.72*Math.sin(windTime*.86-.69)+.28*Math.sin(windTime*1.63-1.56);
-  capeCloth.morphTargetInfluences[0]=.12+strength*gust;
-  capeCloth.morphTargetInfluences[1]=.07+strength*trailing;
-}
-if(intro||mode==='play'||mode==='encounter')plumeTime.value=windTime;
-if(mode==='play')atmosphere.emit(dist,feetWorld);
-staff.visible=intro||dist<28;staff.position.z=dist;
-for(const gate of gates) if(intro) gate.visible=false;
-if(!intro){
-  const blend=1-Math.exp(-3.7*dt);
-  const pullback=1-T.MathUtils.smoothstep(launch,0,1.5);
-  const offsetZ=T.MathUtils.lerp(13.8+8.7*pullback,9.9,approach);
-  chasePosition.set(x*.72,altitude+T.MathUtils.lerp(2.6,.83,approach),offsetZ);
-  const dueling=walking&&groundFight.phase==='active';
-  if(walking){chasePosition.x+=walk.x*.85;chasePosition.z+=walk.z;}
-  if(dueling){chasePosition.y+=2.5;chasePosition.z-=1.3;}
-  camera.position.lerp(chasePosition,blend);
-  chaseLook.set(x*.66,altitude+T.MathUtils.lerp(1.15,.83+(offsetZ+12)*.284,approach),-12);
-  if(walking){chaseLook.x+=walk.x*.88;chaseLook.z+=walk.z;}
-  if(dueling)chaseLook.y=altitude+.8;
-  chaseCamera.position.copy(camera.position);
-  chaseCamera.lookAt(chaseLook);
-  camera.quaternion.slerp(chaseCamera.quaternion,blend);
-}
-opening.update(windTime,dist,intro);
-if(mode==='play'&&dwell>.40){
+function reachGate(){
   stop('encounter');
   const ready=new CustomEvent('wukong:encounter-ready',{
     cancelable:true,detail:{scene,camera,hero,opponents:opening.opponents}
@@ -597,4 +571,436 @@ if(mode==='play'&&dwell>.40){
     el('panel').hidden=true;
   }
 }
-atmosphere.render(scene,camera,dist,windTime);requestAnimationFrame(frame)}requestAnimationFrame(frame)
+el('start').onclick=play;el('pause').onclick=()=>stop('paused');onblur=()=>{clearControls();if(mode==='play')stop('paused')};
+el('skip-yangjian').onclick=()=>{if(mode==='yangjian')finishBossEntrance()};
+function attack(kind='light'){
+  if(mode==='play'&&kind==='light'&&dive<.245)airCombat.attack();
+  if(mode==='encounter'){
+    if(groundFight.phase==='waiting')muster.click();
+    groundFight.attack(hero,walk,kind);
+  }
+}
+const sprintHoldSeconds=1;
+const input={right:0,forward:0,sprint:false,held:0};
+function clearControls(){
+  keys.clear();drag=null;
+  input.held=0;input.sprint=false;
+}
+function readGroundInput(elapsed=0){
+  const right=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
+  const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
+  input.right=right+(drag?.wx||0);
+  input.forward=forward+(drag?.wf||0);
+  const magnitude=Math.hypot(input.right,input.forward);
+  const moving=magnitude>.1&&mode==='encounter'&&groundFight.phase==='active';
+  input.held=moving?Math.min(sprintHoldSeconds,input.held+elapsed):0;
+  input.sprint=keys.has('shift')||Math.hypot(drag?.wx||0,drag?.wf||0)>1.42||input.held>=sprintHoldSeconds-1e-8;
+  if(moving&&input.sprint&&magnitude<1){
+    input.right/=magnitude;input.forward/=magnitude;
+  }
+}
+function dodge(){
+  readGroundInput();
+  groundFight.evade(hero,walk,input.right,input.forward,input.sprint);
+}
+function bindSkillButton(id,useSkill){
+  const button=el(id);
+  // Respond on press so a second touch works while the first steers the hero.
+  button.onpointerdown=e=>{
+    if(e.button!==0)return;
+    e.preventDefault();
+    useSkill();
+  };
+  // Keyboard and assistive clicks have no preceding pointer press.
+  button.onclick=e=>{if(e.detail===0)useSkill()};
+  button.oncontextmenu=e=>e.preventDefault();
+}
+bindSkillButton('block',()=>attack('block'));
+bindSkillButton('evade',dodge);
+bindSkillButton('army-sweep',()=>attack('ultimate'));
+bindSkillButton('great-sage',()=>attack('sage'));
+bindSkillButton('starfall',()=>attack('starfall'));
+bindSkillButton('heavy-strike',()=>attack('heavy'));
+bindSkillButton('dragon-form',()=>attack('dragon'));
+strikeButton.onclick=()=>attack();
+settingsToggle.addEventListener('click',()=>{if(!battleSettings.open)clearControls()});
+document.addEventListener('pointerdown',event=>{
+  if(battleSettings.open&&!battleSettings.contains(event.target))battleSettings.open=false;
+});
+canvas.addEventListener('contextmenu',e=>{if(mode==='encounter'&&groundFight.phase==='active')e.preventDefault()});
+onkeydown=e=>{
+  if(battleSettings.open){
+    if(e.key==='Escape'){
+      e.preventDefault();battleSettings.open=false;settingsToggle.focus();
+    }
+    return;
+  }
+  const k=e.key.toLowerCase();
+  if(e.target===cloudSelect||(e.target===settingsToggle&&(k===' '||k==='enter')))return;
+  if(mode==='yangjian'){
+    if(k==='escape')finishBossEntrance();
+    return;
+  }
+  if(k===' '&&mode==='encounter'&&groundFight.phase==='active'){
+    if(e.target instanceof HTMLButtonElement&&e.target.closest('#skill-buttons'))return;
+    e.preventDefault();
+    if(!e.repeat)dodge();
+    return;
+  }
+  if(k==='h'&&mode==='encounter'&&groundFight.phase==='active'){
+    if(!e.repeat)groundFight.cleanView=document.body.classList.toggle('clean-view');
+    return;
+  }
+  if(k==='l'&&mode==='encounter'&&groundFight.phase==='active'){if(!e.repeat)attack('block');return;}
+  if(k==='r'&&mode==='encounter'){if(!e.repeat)attack('ultimate');return;}
+  if(k==='g'&&mode==='encounter'){if(!e.repeat)attack('sage');return;}
+  if(k==='q'&&mode==='encounter'){if(!e.repeat)attack('starfall');return;}
+  if(k==='f'&&mode==='encounter'){if(!e.repeat)attack('dragon');return;}
+  if(k==='k'&&mode==='encounter'&&groundFight.phase==='active'){if(!e.repeat)attack('heavy');return;}
+  if(k==='j'){
+    if(!e.repeat)attack();
+    return;
+  }
+  if(k.startsWith('arrow'))e.preventDefault();
+  keys.add(k);
+  if(!e.repeat&&k==='escape'){if(mode==='play')stop('paused');else if(mode==='paused')play();}
+};
+onkeyup=e=>{
+  keys.delete(e.key.toLowerCase());
+  if(mode==='encounter')readGroundInput();
+};
+canvas.onpointerdown=e=>{
+  if(battleSettings.open){battleSettings.open=false;return}
+  if((mode!=='play'&&mode!=='encounter')||drag||e.button!==0)return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,a:e.clientX,b:e.clientY,x,y,tx:x,ty:y,moved:false};
+};
+canvas.onpointermove=e=>{
+  if(drag?.id!==e.pointerId)return;
+  const dx=e.clientX-drag.a,dy=e.clientY-drag.b;
+  drag.moved ||= Math.hypot(dx,dy)>6;
+  if(mode==='encounter'){
+    const moving=Math.hypot(dx,dy)>6;
+    drag.wx=moving?dx/52:0;drag.wf=moving?-dy/52:0;
+    readGroundInput();
+    return;
+  }
+  if(drag.moved){drag.tx=drag.x+dx*28/innerWidth;drag.ty=drag.y-dy*18/innerHeight;}
+};
+canvas.onpointerup=e=>{
+  if(drag?.id!==e.pointerId)return;
+  const tap=!drag.moved&&Math.hypot(e.clientX-drag.a,e.clientY-drag.b)<=6;
+  const combatTap=mode==='encounter'&&groundFight.phase==='active'&&e.pointerType==='touch';
+  if(tap&&(e.pointerType==='mouse'||combatTap))attack();
+  endDrag(e);
+};
+function endDrag(e){
+  if(drag?.id!==e.pointerId)return;
+  drag=null;
+  if(mode==='encounter')readGroundInput();
+}
+canvas.onpointercancel=canvas.onlostpointercapture=endDrag;
+function signal(msg){msgTime=1;el('feedback').textContent=msg}
+function update(dt){
+  const right=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
+  const up=Number(keys.has('arrowup')||keys.has('w'))-Number(keys.has('arrowdown')||keys.has('s'));
+  const settle=smootherstep(dist,54,encounterDistance-1);
+  const steerX=drag?.moved?clamp((drag.tx-x)*6,-16,16):right*12;
+  const steerY=drag?.moved?clamp((drag.ty-y)*6,-12,12):up*9;
+  vx=T.MathUtils.damp(vx,T.MathUtils.lerp(steerX,-3.6*x,settle),8,dt);
+  vy=T.MathUtils.damp(vy,T.MathUtils.lerp(steerY,3.6*(3-y),settle),8,dt);
+  x=clamp(x+vx*dt,-13,13);y=clamp(y+vy*dt,-3,10);
+  launch+=dt;
+  const remaining=clamp((encounterDistance-dist)/brakingDistance,0,1);
+  // The braking curve joins cruise smoothly and reaches zero speed at the gate.
+  const braking=Math.sqrt(remaining)*(1.5-.5*remaining);
+  const speed=cruiseSpeed*smootherstep(launch,.39,launchDuration)*braking;
+  if(descentStart<0){
+    dist+=speed*dt;
+    if(dist>=65)descentStart=launch-(dist-65)/speed;
+  }
+  if(descentStart>=0){
+    const elapsed=launch-descentStart;
+    dive=Math.min(1,elapsed/dropSeconds);
+    dist=encounterDistance-(encounterDistance-65)*(1-dive)**1.42;
+    afterLanding=Math.max(0,elapsed-dropSeconds);
+    touchdown=clamp((afterLanding-1.08)/.86,0,1);
+  }
+  strikeButton.hidden=dive>=.245;
+  for(const p of gates){
+    const old=p.position.z;
+    p.position.z=dist-(p.userData.id+1)*32;
+    if(p.visible&&old<0&&p.position.z>=0){
+      const altitude=y+routeHeight(dist);
+      if(Math.hypot(x-p.position.x,altitude-p.position.y)<2.5){score++;signal('穿环 +1')}
+      else if(Math.hypot(x-p.position.x-5,altitude-p.position.y+.5)<2.35){lives--;signal('撞上雷云');if(!lives)stop('over')}
+    }
+    const presence=smootherstep(p.position.z,-29,-21)*(1-smootherstep(p.position.z,.5,4));
+    // Keep the ring's crossing tests live outside its visible interval.
+    p.userData.storm.visible=p.userData.hoop.visible=presence>0;
+    p.userData.hoop.position.copy(p.position);
+    const ring=p.userData.hoop.material.uniforms;
+    ring.clock.value=launch;
+    ring.visibility.value=presence*(p.userData.id===0?smootherstep(dist,14,21):1);
+    ring.passage.value=smootherstep(p.position.z,-5,1);
+    for(const puff of p.userData.storm.children){
+      const u=puff.material.uniforms;
+      u.clock.value=launch;u.opacity.value=presence;
+      u.heat.value=.20*Math.pow(Math.max(0,Math.sin(launch*3.4+p.userData.id)),12);
+    }
+    if(p.position.z>=10)p.visible=false;
+  }
+}
+function resize(){
+  frozenFrame=false;
+  const pixelRatio=Math.min(devicePixelRatio,2,Math.max(1,Math.sqrt(4400000/(innerWidth*innerHeight))));
+  if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(innerWidth,innerHeight,false);
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  const staffWidth=1+.60*T.MathUtils.smoothstep(camera.aspect,.60,1.65);
+  staff.scale.set(staffWidth,1.82,staffWidth);staff.position.y=2.61*(1-staff.scale.y);
+  opening.resize();
+}
+onresize=resize;resize();reset();
+document.addEventListener('visibilitychange',()=>{previous=performance.now()});
+function frame(now){
+  const elapsed=Math.max(0,(now-previous)/1000);
+  previous=now;
+  // A missed refresh used to drop everything beyond 50 ms, slowing the
+  // flight, hits and input response. Bound accumulated work after a stall,
+  // keep the old maximum physics step and submit just one GPU frame.
+  const frozen=mode==='paused'||mode==='over';
+  if(!document.hidden&&!(frozen&&frozenFrame)){
+    frozenFrame=frozen;
+    // Time the hold once per real frame, even when physics needs substeps.
+    if(mode==='encounter')readGroundInput(elapsed);
+    const duration=Math.min(elapsed,(mode==='intro'||frozen) ? .05 : .10);
+    const count=duration>.05?2:1;
+    for(let i=0;i<count;i++)stepFrame(duration/count,i===count-1);
+  }
+  requestAnimationFrame(frame);
+}
+function stepFrame(dt,draw){
+if(mode==='yangjian'||mode==='battle'){
+  windTime+=dt;
+  if(mode==='yangjian'&&yangjian.update(dt,camera))finishBossEntrance();
+  if(draw){
+    opening.update(windTime,dist,false,false);
+    descent.backdrop(windTime,dist,mode==='yangjian'||!!groundFight.bossEffect);
+    atmosphere.render(scene,camera,dist,windTime);
+  }
+  return;
+}
+if(mode==='intro'||mode==='play')age+=dt;if(mode==='play'){update(dt);if(mode==='play')airCombat.advance(dt);if(msgTime>0&&(msgTime-=dt)<=0)el('feedback').textContent=''}
+const intro=mode==='intro';
+const walking=mode==='encounter';
+if(walking){
+  const planting=groundFight.attacking;
+  const dueling=groundFight.phase==='active';
+  walk.running=dueling&&input.sprint&&Math.hypot(input.right,input.forward)>.1;
+  walk.accel=clamp(walk.accel+(walk.running?dt:-dt)/.17,0,1);
+  const blend=T.MathUtils.smoothstep(walk.accel,0,1);
+  const speed=T.MathUtils.lerp(gateWalkSpeed,gateRunSpeed,blend);
+  const stride=T.MathUtils.lerp(gateWalkStride,gateRunStride,blend);
+  walk.move(planting?0:input.right,planting?0:input.forward,
+    dt,dueling?speed:undefined,dueling?stride:undefined,groundFight.arena);
+}
+const approach=confrontation(dist);
+const departure=smootherstep(launch,0,launchDuration);
+const landing=walking?1:smootherstep(dive,.12,.9);
+// Rise from the stationary pillar into the flight path before accelerating forward.
+const climbRemaining=climbHeight*(1-smootherstep(launch,.33,1.69));
+const diveLift=10.4*(1-(1-smootherstep(dive,0,.57))**2)*(1-clamp((dive-.57)/.43,0,1)**2);
+const altitude=y+routeHeight(dist)-climbRemaining+diveLift-.34*approach;
+sunLight.intensity=T.MathUtils.lerp(1.55,1.02,approach);
+sunLight.color.setRGB(1-.36*approach,.76+.035*approach,.53+.47*approach);
+faceLight.intensity=T.MathUtils.lerp(1.22,1.56,approach);
+const silhouette=walking?0:departure*(1-smootherstep(touchdown,.15,.93));
+skylight.intensity=T.MathUtils.lerp(1.14,.89,approach)*(1-.49*silhouette);
+faceLight.intensity*=1-.28*silhouette;
+const lift=Math.sin(age*1.45)*.024*departure*(1-landing);
+hero.position.set(x+(walking?walk.x:0),altitude+lift,walking?walk.z:0);
+hero.rotation.set(-vy*.015,walking?walk.yaw:.04*(1-departure)-vx*.025,-vx*.023);
+rider.visible=!(walking&&groundFight.phase==='active');
+if(rider.visible)updateFlightPose?.(intro,departure,landing,age,walking?null:airCombat.swingTime);
+if(walking){
+  if(rider.visible)updateWalkPose?.(walk);
+  const wasFighting=groundFight.phase==='active';
+  if(wasFighting){
+    faceLight.target.position.copy(hero.position);
+    faceLight.position.copy(hero.position).add(keyDirection);
+    faceLight.shadow.needsUpdate=true;
+  }
+  groundFight.tick(dt,hero,walk,staffTip,staffHeel,camera,input);
+  const opacity=String(+groundFight.hurtFlash.toFixed(3));
+  if(hurtVignette.style.opacity!==opacity)hurtVignette.style.opacity=opacity;
+  if(wasFighting&&groundFight.phase!=='active'){
+    input.held=0;walk.accel=0;
+    document.body.classList.remove('clean-view');
+    groundFight.cleanView=false;
+    if(groundFight.phase==='cleared')summonBoss();
+  }
+  yangjian.update(dt,camera,groundFight.bossLift);
+  syncFightUI();
+  if(msgTime>0&&(msgTime-=dt)<=0)el('feedback').textContent='';
+}
+if(mode==='play'){
+  const {crushed:broken,hits,warning}=airCombat.step(dt,dist,bodyCenter,staffTip,staffHeel);
+  descent.update(dt,camera,hero,staffTip,staffHeel,dist,launch,dive,afterLanding,airCombat.swingTime,broken,airCombat.contact);
+  crushed+=broken;
+  if(hits){lives=Math.max(0,lives-hits);signal('被飞石击中');if(!lives)stop('over');}
+  else if(broken)signal(broken===1?'击碎飞石！':'击碎飞石 ×'+broken);
+  else if(warning)signal('飞石靠近 · 准备挥棍');
+}
+if(!intro)hud();
+if(intro||mode==='play'||mode==='encounter')windTime+=dt;
+if(capeCloth){
+  crosswind.value=T.MathUtils.damp(crosswind.value,Math.max(approach,.25*departure),2.8,(mode==='paused'||mode==='over')?0:dt);capeClock.value=windTime;
+  const airflow=departure*(1-landing);
+  // The cape lags behind takeoff, then whips up as the descent deepens.
+  airstream.value.set(smootherstep(launch,.39,1.07)*(1-smootherstep(touchdown,.08,.94)),
+    smootherstep(dive,.06,.53)*(1-smootherstep(touchdown,.05,.79)),
+    clamp(vx/12,-1,1),rider.rotation.x);
+  const strength=(.39+.12*airflow)*(1-.84*landing);
+  const gust=.67*Math.sin(windTime*.96)+.23*Math.sin(windTime*1.86+.8)+.10*Math.sin(windTime*.38);
+  const trailing=.72*Math.sin(windTime*.86-.69)+.28*Math.sin(windTime*1.63-1.56);
+  capeCloth.morphTargetInfluences[0]=.12+strength*gust;
+  capeCloth.morphTargetInfluences[1]=.07+strength*trailing;
+}
+if(intro||mode==='play'||mode==='encounter')plumeTime.value=windTime;
+if(mode==='play')atmosphere.emit(dist,feetWorld);
+staff.visible=intro||dist<28;staff.position.z=dist;
+staff.position.y=2.61*(1-staff.scale.y)-14*smootherstep(dist,3,12);
+for(const gate of gates) if(intro) gate.visible=false;
+if(!intro&&!walking){
+  flightShot(camera,chaseLook,hero,launch,dist,dive,afterLanding,vx);
+}else if(walking){
+  const blend=1-Math.exp(-3.7*dt);
+  const offsetZ=9.9;
+  chasePosition.set(x*.72,altitude+T.MathUtils.lerp(2.6,.83,approach),offsetZ);
+  const dueling=walking&&groundFight.phase==='active';
+  const dragonFraming=dueling?groundFight.dragonFraming:0;
+  const boss=dueling&&groundFight.bossPosition;
+  const wave=groundFight.sweepEffect.wave;
+  const overhead=dueling&&!boss?groundFight.overhead:0;
+  const turn=dueling?groundFight.sweepTurn:0;
+  const counterShot=dueling&&!boss&&!dragonFraming&&(wave.w<.185||(turn>.24&&wave.w>=1));
+  const cut=counterShot||overhead===1;
+  if(walking){chasePosition.x+=walk.x*.85;chasePosition.z+=walk.z;}
+  if(dueling){
+    const sweep=Math.max(groundFight.burst,groundFight.sweepEffect.framing);
+    const close=groundFight.attackCloseup;
+    const formation=groundFight.formationFraming;
+    // Rise over the back rank as the slam lands, keeping its path in view.
+    const landing=groundFight.heavyStrike?close*groundFight.crowd:0;
+    chasePosition.x+=2.46*close+2.04*groundFight.strikeFraming+1.98*landing;
+    chasePosition.y+=1.54*landing;
+    chasePosition.z-=1.69*landing;
+    const revealFormation=formation*(1-.67*Math.max(close,groundFight.strikeFraming));
+    chasePosition.y+=2.7*revealFormation+groundFight.crowd*(1.52-.69*close);
+    chasePosition.z+=5.1*revealFormation;
+    chasePosition.y+=1.54+.21*sweep-1.1*groundFight.strikeFraming-1.34*close-.48*groundFight.liftFraming;
+    chasePosition.z+=-2.25+.84*sweep-1.95*groundFight.strikeFraming-4.57*close+.29*groundFight.liftFraming;
+    if(counterShot){
+      const progress=wave.w<.185?1+wave.w*2.8:turn;
+      const radius=5.15+progress*2.18+(wave.w<.185?wave.w*15:0);
+      const azimuth=.54-.51*progress;
+      const pivot=wave.w<.185?wave:groundFight.spinCentre;
+      chasePosition.set(pivot.x+Math.sin(azimuth)*radius,pivot.y+1.15+.28*progress+(wave.w<.185?wave.w*4.3:0),
+        pivot.z-Math.cos(azimuth)*radius);
+    }else if(overhead>0){
+      const widen=T.MathUtils.smoothstep(wave.w,.185,.56);
+      chasePosition.x=T.MathUtils.lerp(chasePosition.x,wave.x+2.7+2*widen,overhead);
+      chasePosition.y=T.MathUtils.lerp(chasePosition.y,wave.y+10+4.6*widen,overhead);
+      chasePosition.z=T.MathUtils.lerp(chasePosition.z,wave.z+8+3.5*widen,overhead);
+    }
+  }
+  // Keep world-space controls stable through crossovers. Fit both heads
+  // and the ground contact instead of pivoting through the player's back.
+  const axeRise=groundFight.axeRiseFraming,axeImpact=groundFight.axeImpactFraming;
+  if(boss){
+    const h=hero.position,lift=groundFight.bossLift;
+    const across=Math.abs(boss.x-h.x),depth=Math.abs(boss.z-h.z);
+    const back=Math.max(0,across/(Math.max(.45,camera.aspect)*.65)-5,depth*.54-2.3);
+    const close=groundFight.attackCloseup;
+    const side=3.15-.85*close+6.25*groundFight.axeFraming+6.15*axeRise;
+    const zOffset=depth*.5+6.15+back+lift*.75-.78*close-1.25*groundFight.axeFraming-2.55*axeRise;
+    const overlap=Math.abs((boss.x-h.x)*zOffset-(boss.z-h.z)*side)/Math.hypot(side,zOffset);
+    const raise=1-T.MathUtils.smoothstep(overlap,.12,1.32);
+    chasePosition.set((h.x+boss.x)*.5+side,
+      h.y+T.MathUtils.lerp(3.35+.72*lift+.31*back+.16*depth+2.3*raise,1.42,groundFight.axeFraming)+groundFight.bossShake+axeImpact*3.55,
+      (h.z+boss.z)*.5+zOffset+axeImpact*2.65);
+  }
+  groundFight.frameClinch(chasePosition,camera.aspect);
+  const starLift=groundFight.starLift;
+  if(dragonFraming){
+    // Keep a fixed viewing direction while the player steers the dragon.
+    const tailX=Math.sin(walk.yaw),tailZ=Math.cos(walk.yaw);
+    const distance=Math.max(13.2,21.4/Math.max(.40,camera.aspect));
+    dragonLook.copy(hero.position);
+    dragonLook.x+=tailX*2.22;
+    dragonLook.y+=1.9;
+    dragonLook.z+=tailZ*2.22;
+    dragonCamera.copy(dragonLook);
+    dragonCamera.x+=distance*.76;
+    dragonCamera.y+=4.8;
+    dragonCamera.z+=distance*.65;
+    chasePosition.lerp(dragonCamera,dragonFraming);
+  }
+  chasePosition.y+=starLift*.66;
+  chasePosition.z+=starLift*.91;
+  const cameraBlend=cut?1:dueling?1-Math.exp(-(8.6+10*dragonFraming+8*groundFight.axeFraming)*dt):blend;
+  camera.position.lerp(chasePosition,cameraBlend);
+  const lens=dueling?46+20*groundFight.axeFraming-12*axeRise+9*axeImpact+10*groundFight.judgmentFraming+11*overhead+5*groundFight.formationFraming+groundFight.burst*sweepingStrike.fov
+    -3.8*groundFight.contactZoom*(1-dragonFraming)+4*dragonFraming+(counterShot&&wave.w<.185?wave.w*48:0):55;
+  const fov=cut?lens:T.MathUtils.damp(camera.fov,lens,15,dt);
+  if(Math.abs(fov-camera.fov)>.0001){camera.fov=fov;camera.updateProjectionMatrix()}
+  chaseLook.set(x*.66,altitude+T.MathUtils.lerp(1.15,.83+(offsetZ+12)*.284,approach),-12);
+  // Lift the sight line during the approach so the guardians' faces stay
+  // visible above Wukong. Return to the existing framing before the cutscene.
+  chaseLook.y+=3.75*T.MathUtils.smoothstep(dist,12,29)*(1-T.MathUtils.smoothstep(dist,51,69));
+  if(walking){chaseLook.x+=walk.x*.88;chaseLook.z+=walk.z;}
+  if(dueling){
+    const close=Math.max(groundFight.attackCloseup,.84*groundFight.strikeFraming);
+    chaseLook.y=altitude+.94+.37*close-groundFight.crowd*.12+groundFight.liftFraming*.61;
+    chaseLook.y=T.MathUtils.lerp(chaseLook.y,hero.position.y+.32,groundFight.overhead);
+    chaseLook.z=hero.position.z-.80+.62*groundFight.crowd;
+    chaseLook.x=T.MathUtils.lerp(chaseLook.x,hero.position.x,close);
+    chaseLook.z=T.MathUtils.lerp(chaseLook.z,hero.position.z-1+.76*groundFight.crowd,close);
+    chaseLook.z=T.MathUtils.lerp(chaseLook.z,hero.position.z,Math.max(groundFight.overhead,.70*groundFight.formationFraming));
+    if(boss){
+      chaseLook.set((hero.position.x+boss.x)*.5,hero.position.y+1.28+.57*groundFight.bossLift+2.57*groundFight.axeFraming+.54*groundFight.judgmentFraming,
+        (hero.position.z+boss.z)*.5);
+      chaseLook.y-=.76*axeImpact;
+      chaseLook.x=T.MathUtils.lerp(chaseLook.x,boss.x,.55*axeRise);
+      chaseLook.z=T.MathUtils.lerp(chaseLook.z,boss.z,.55*axeRise);
+      chaseLook.y+=.72*axeRise;
+    }
+  }
+  if(counterShot){
+    chaseLook.copy(groundFight.spinCentre);
+    if(wave.w<.185)chaseLook.lerp(wave,.56);
+    chaseLook.y=hero.position.y+1.19+(wave.w<.185?wave.w*3.2:0);
+  }
+  chaseLook.y+=starLift*.75;
+  if(dragonFraming)chaseLook.lerp(dragonLook,dragonFraming);
+  if(dueling)chaseLook.x+=groundFight.shake*2;
+  chaseCamera.position.copy(camera.position);
+  chaseCamera.lookAt(chaseLook);
+  if(counterShot)chaseCamera.rotateZ(.105*(1-turn)-.035);
+  else if(overhead>0)chaseCamera.rotateZ(.071*overhead);
+  camera.quaternion.slerp(chaseCamera.quaternion,cameraBlend);
+  if(dueling)groundFight.sageCamera(camera,hero);
+}
+comet(camera,hero,launch,dist);
+if(!draw&&!(mode==='play'&&afterLanding>=arrivalHold))return;
+opening.update(windTime,dist,intro);
+descent.backdrop(windTime,dist,!!groundFight.bossEffect);
+if(mode==='play'&&afterLanding>=arrivalHold){
+  groundFight.sweepEffect.reset();descent.reset();reachGate();
+}
+if(draw)atmosphere.render(scene,camera,dist,windTime,!intro?groundFight.sweepEffect:undefined,
+  walking?groundFight.bossEffect:undefined,walking&&groundFight.phase==='waiting',intro);
+}
+requestAnimationFrame(frame);

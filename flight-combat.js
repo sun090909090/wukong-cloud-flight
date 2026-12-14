@@ -1,11 +1,12 @@
 import * as T from 'three';
 import {createEffects} from './combat/arena.js';
+import {encounterDistance} from './heaven-gate.js';
 
 const strikeStart=.17,strikeEnd=.35,swingDuration=.59;
 const startDepth=-38,rockSpeed=20;
 const mix=T.MathUtils.lerp;
 
-export function createFlightCombat(scene) {
+export function createFlightCombat(scene,routeHeight) {
   const effects=createEffects(scene);
   const rockGeometry=new T.IcosahedronGeometry(1,1);
   const positions=rockGeometry.attributes.position;
@@ -16,7 +17,18 @@ export function createFlightCombat(scene) {
     positions.setXYZ(i,point.x,point.y*.91,point.z*.88);
   }
   rockGeometry.computeVertexNormals();
-  const stone=new T.MeshStandardMaterial({color:0x5f5d5a,roughness:.97,flatShading:true});
+  const stone=new T.MeshStandardMaterial({color:0x282832,roughness:.69,metalness:.34,flatShading:true});
+  stone.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 rockLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nrockLocal=position;');
+    shader.fragmentShader='varying vec3 rockLocal;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 p=rockLocal;
+      float fault=sin(11.*p.y+3.*p.z+2.5*sin(6.*p.x+2.*p.y))+sin(12.*p.x+5.*p.z)+.22*cos(32.*p.z-20.*p.x);
+      float lava=exp(-abs(fault)*9.)*smoothstep(-.35,.84,sin(4.*p.z+1.2*p.x));
+      float rim=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
+      outgoingLight+=vec3(4.,.86,.08)*lava+vec3(.92,.24,.064)*rim;
+      #include <opaque_fragment>`);
+  };
   const makeRock=()=>{
     const mesh=new T.Mesh(rockGeometry,stone);
     mesh.visible=false;scene.add(mesh);
@@ -34,7 +46,9 @@ export function createFlightCombat(scene) {
     if(!rock)return;
     const angle=wave*2.39;
     rock.targetX=body.x+(wave?Math.sin(angle)*.62:0);
-    rock.targetY=body.y+(wave?Math.cos(angle)*.47:0);
+    // Aim for the height of the route at interception. Lock the target
+    // on spawn, so steering still evades the incoming rock.
+    rock.targetY=body.y+routeHeight(nextRock+15)-routeHeight(nextRock)+(wave?Math.cos(angle)*.47:0);
     rock.offsetX=(Math.cos(angle)>=0?1:-1)*(2.7+wave%3);
     rock.offsetY=1.3+Math.sin(angle)*1.2;
     rock.radius=1.02+(wave%3)*.09;
@@ -44,7 +58,7 @@ export function createFlightCombat(scene) {
     rock.previous.copy(rock.mesh.position);
     rock.mesh.visible=true;
     rock.warned=false;
-    nextRock+=47+wave%3*4;
+    nextRock+=29.4;
     wave++;
   }
 
@@ -68,6 +82,7 @@ export function createFlightCombat(scene) {
   }
 
   return {
+    contact:center,
     get swingTime(){return time;},
     attack(){
       if(time!==null)return false;
@@ -87,7 +102,7 @@ export function createFlightCombat(scene) {
     step(dt,distance,body,tip,heel) {
       const result={crushed:0,hits:0,warning:false};
       if(!hasSample){previousTip.copy(tip);previousHeel.copy(heel);previousBody.copy(body);hasSample=true;}
-      if(distance>=nextRock&&distance<641)spawn(body);
+      if(distance>=nextRock&&distance<encounterDistance)spawn(body);
       const slices=Math.max(1,Math.ceil(dt*180));
       for(const rock of rocks){
         const {mesh,radius}=rock;

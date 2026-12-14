@@ -152,3 +152,42 @@ Armature
 ```sh
 npx esbuild combat/runtime-entry.js --bundle --format=esm --minify --external:three --define:process.env.NODE_ENV='"production"' --define:process.env.NODE_DEBUG=undefined --legal-comments=eof --outfile=vendor/combat-react.min.js
 ```
+
+## 初级棍术独立预览
+
+实验页面保存在 `staff-library.html`。演武台与原预览入口 `staff-study.html` 当前均指向 12 月 7 日下午接入的 Quaternius 连招（原片段 Sword_Regular_Combo，动作 2.75 秒，南天门预备 0.12 秒）。该预览没有修改战斗输入和原版三连。人体动作来自 [KungfuAthleteBot](https://huggingface.co/datasets/LuluCao/KungfuAthleteBot)，数据集标注 Apache-2.0。选用 ground/89（初级棍术 Scene-015），119 帧，源视频为 30 fps。原文件 89.pt 的 SHA-256 为 `65b7329ad27eddc8df700267674974d849b646e03201fa2fb5e57589d47c0648`。
+
+staff-89.json 保存转换后的 SMPL 全局关节朝向和相对根位移。播放时把朝向转换为悟空各骨骼的局部旋转，依据手腕重建握距和杆轴，用接触代理体估算身体间隙。动作库没有道具和手指轨道，披风、金甲和全部手指的逐三角面间隙尚未验证。
+
+## 免费棍术动捕
+
+演武台的「免费棍术动捕」使用 [KungfuAthleteBot ground/495](https://huggingface.co/datasets/LuluCao/KungfuAthleteBot/tree/main/kungfu_gvhmr_video_demo/collection_gvhmr/ground/495)，对应国一棍术第三段。数据集标注 [Apache-2.0](./KungfuAthleteBot-LICENSE.txt)。项目使用源数据第 65–202 帧（从 0 起算），将骨骼动画重定向到悟空并重建握点与棍身。源文件 SHA-256 为 `7d32fff12eb2f7e7fcae2f9eaa0f13ee63f847fd8ccd0bee9108aca2fc2b41a9`。走路沿用项目现有单手持棍循环。
+
+
+## 南天门守军动作来源
+
+南天门使用 Quaternius 的 [Universal Animation Library 2 Standard](https://quaternius.itch.io/universal-animation-library-2) 中的 `Idle_Shield_Loop`、`Walk_Carry_Loop`、`Sword_Regular_A_Rec`、`Sword_Regular_B_Rec` 和 `Hit_Knockback`。作者以 CC0 1.0 发布，允许免费商用。`guard-animations.glb` 仅包含所用动作和重定向所需骨架。天兵的现有盔甲按完整面片刚性绑定，长枪与枪头独立跟随右手，袖口和膝部有内衬。杨戬复用原模型的骨架和武器。
+
+
+## 杨戬首领战动作来源
+
+`yangjian-animations.glb` 取自 Quaternius Universal Animation Library 2 Standard 的 `Sword_Dash`、`Sword_Regular_B_Rec`、`Sword_Regular_C`、`Walk_Carry_Loop` 和 `Hit_Knockback`，以 CC0 1.0 发布。游戏将片段重定向到杨戬骨架，右手单持三尖两刃刀。招式时间、右腕轨迹、预警范围和有效攻击窗口定义在 `yangjian-moves.js`。 [动作库与授权](https://quaternius.com/packs/universalanimationlibrary2.html)
+
+## 南天门棍光调试
+
+打开 `index.html?slashDebug=1`，展开「金箍棒光带」。可调整宽度、亮芯强度、拖尾寿命、Bloom 强度、命中火星和闪光强度。横扫千军、三连棍和重劈都在有效挥击窗口读取金箍棒的世界坐标。纹理位于 `assets/textures/fx/wukong-slash.png`。
+
+## 南天门疾跑、反击与受击
+
+在首页抵达南天门后选择「迎战天兵」。天兵和杨戬共用以下操作，演武台保持原来的输入。
+
+- 按住方向键或 WASD 一秒进入疾跑，也可以按 Shift 加方向键立即疾跑。移动端把摇杆拉远。
+- 疾跑中按 J、鼠标左键或点「疾步扫挑」，悟空会先低扫再反撩。两次命中分别造成 1 点和 2 点基础伤害。站立和走路时仍然打三连。
+- 空格闪避，落脚前 0.16 秒起可按轻击预输入「闪身反挑」。触屏的轻击按钮会同步改名。第二次闪避已经排入翻滚时优先完成翻滚。
+- 普通地面受击会中断当前招式。1 点伤害触发约 0.43 秒踉跄，2 点以上触发约 1 秒倒地起身。横扫千军、踏云坠星、翻滚和三连腾空段保留原动作，能受伤的时段使用上身受力反馈。天眼定身保留自己的控制状态。
+
+[疾跑逐帧对照](../开场对照/悟空疾跑·逐帧对照.html) 选取原片 00:38、02:14 和 04:20 附近的连续画面，按摆臂和落脚对齐相近姿势。用左右键切帧，点击左图可检查全帧。另有[新旧版原速与慢放](../开场对照/悟空疾跑·新旧对比.mp4)。
+
+悟空满速仍为每秒 5.95 个场景单位，两步移动 3.42 个单位，约 0.575 秒。杨戬仍用原步幅。`gate-walk.js` 控制肩胯、视线、摆臂与持棍，`gate-footwork.js` 按步态进度控制脚踝，支撑期的脚踝后移距离抵消角色前进距离。
+
+动作参考了[黑熊精战第 9 P](https://www.bilibili.com/video/BV1yTWyeJEph/?p=9) 开场持棍跑、约 00:44–00:46 的连续挥击及约 04:17–04:19 的倒地恢复。跑姿沿用项目骨骼片段并调整肩胯和步态，出招与受击关键帧在 `gate-exchanges.js` 中手工编排。游戏时长按当前战斗节奏设定。运行 `python3 tools/check-wukong-motion.py` 和 `python3 tools/check-yangjian-duel.py` 可验证骨架采样、输入、命中与恢复。

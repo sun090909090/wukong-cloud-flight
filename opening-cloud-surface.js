@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {openingCloudColorGLSL} from './opening-cloud-color.js';
 
 // Cloud tops are a single curved mesh. Both their depth and their colour
 // are authored in the opening lens, and stay in world space during an orbit.
@@ -23,7 +24,7 @@ export function makeOpeningCloudSurface(plate){
   const continuation=new T.TextureLoader().load('./assets/opening-cloud-bank.webp');
   continuation.colorSpace=T.SRGBColorSpace;
   continuation.wrapS=continuation.wrapT=T.RepeatWrapping;continuation.anisotropy=8;
-  const uniforms={plate,continuation:{value:continuation},clock:{value:0},opacity:{value:1}};
+  const uniforms={plate,continuation:{value:continuation},clock:{value:0},opacity:{value:1},openingClouds:{value:false}};
   const mat=new T.ShaderMaterial({uniforms,side:T.DoubleSide,transparent:true,depthWrite:false,
     vertexShader:`varying vec3 rest;uniform float clock;uniform sampler2D plate;
       void main(){
@@ -40,7 +41,8 @@ export function makeOpeningCloudSurface(plate){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`uniform sampler2D plate,continuation;uniform float opacity;
-      varying vec3 rest;
+      varying vec3 rest;uniform bool openingClouds;
+      ${openingCloudColorGLSL}
       // Continue the lower cloud bank around the sides and under the camera.
       // Three angular projections keep the texture scale finite at the poles.
       vec3 bank(vec2 p,vec2 origin){
@@ -61,6 +63,7 @@ export function makeOpeningCloudSurface(plate){
         vec2 border=min(art,1.-art);
         float match=smoothstep(-.015,.12,border.x)*smoothstep(-.01,.14,art.y)*step(.01,depth);
         vec3 rgb=mix(banks,texture2D(plate,clamp(art,0.,1.)).rgb,match);
+        if(openingClouds)rgb=openingCloudColor(rgb,.70);
         float coverage=opacity*(1.-smoothstep(.026,.165,ray.y));
         if(coverage<.002)discard;
         gl_FragColor=vec4(rgb,coverage);
@@ -68,7 +71,8 @@ export function makeOpeningCloudSurface(plate){
       }`});
   const mesh=new T.Mesh(g,mat);mesh.name='开场连续云顶';mesh.renderOrder=-3;
   mesh.position.set(-.64,4.82,22.8);
-  return {mesh,update(time,distance){
+  return {mesh,update(time,distance,intro){
+    uniforms.openingClouds.value=!!intro;
     // Retain the distant rolling cloud field behind the traversable mist.
     // Increase its radius during launch so the camera never crosses the shell.
     const lift=T.MathUtils.smoothstep(distance,3,30);

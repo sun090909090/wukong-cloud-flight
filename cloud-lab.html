@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>云海渲染测试</title>
+<link rel="icon" href="data:,"><title>云海渲染测试</title>
 <style>
   body{margin:0;background:#23334c;color:#fff;font:14px system-ui,sans-serif}
   canvas{display:block;width:100vw;height:100dvh;touch-action:none}
@@ -32,7 +32,7 @@ import * as T from 'three';
 import {OrbitControls} from './vendor/addons/controls/OrbitControls.js';
 import {createOpeningSky} from './opening-landmarks.js';
 import {ascent} from './heaven-gate.js';
-import {createCloudRenderer} from './cloud-rendering.js';
+import {createCloudRenderer} from './cloud-rendering.js?v=pacing';
 
 const canvas=document.querySelector('canvas');
 const stats=document.getElementById('stats');

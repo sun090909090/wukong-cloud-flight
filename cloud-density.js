@@ -10,58 +10,88 @@ function randomGenerator(seed) {
 const mix=T.MathUtils.lerp;
 const fade=t=>t*t*t*(t*(t*6-15)+10);
 
-function perlinGrid(period,random) {
+const resolution=64;
+
+// At fixed Y and Z the four corner gradients on each side of the cell
+// interpolate to one line in X. Reuse the line at the next cell boundary.
+function addPerlin(field,period,amplitude,random){
   const gradients=new Float32Array(period**3*3);
-  for(let i=0;i<gradients.length;i+=3) {
+  for(let i=0;i<gradients.length;i+=3){
     const z=random()*2-1,azimuth=random()*Math.PI*2;
     const r=Math.sqrt(1-z*z);
-    gradients.set([r*Math.cos(azimuth),r*Math.sin(azimuth),z],i);
+    gradients[i]=r*Math.cos(azimuth);
+    gradients[i+1]=r*Math.sin(azimuth);
+    gradients[i+2]=z;
   }
-  const index=(x,y,z)=>3*((x%period)+period*((y%period)+period*(z%period)));
-  return (x,y,z)=>{
-    const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);
-    const a=x-i,b=y-j,c=z-k;
-    const u=fade(a),v=fade(b),w=fade(c);
-    function gradient(dx,dy,dz) {
-      const p=index(i+dx,j+dy,k+dz);
-      return gradients[p]*(a-dx)+gradients[p+1]*(b-dy)+gradients[p+2]*(c-dz);
+  const size=resolution/period,mask=period-1;
+  const weights=Float64Array.from({length:size},(_,i)=>fade(i/size));
+  let at=0;
+  for(let z=0;z<resolution;z++){
+    const k=Math.floor(z/size),c=z/size-k,w=weights[z%size];
+    const back=k*period,front=((k+1)&mask)*period;
+    for(let y=0;y<resolution;y++){
+      const j=Math.floor(y/size),b=y/size-j,v=weights[y%size];
+      const next=(j+1)&mask;
+      const row0=(back+j)*period*3,row1=(back+next)*period*3;
+      const row2=(front+j)*period*3,row3=(front+next)*period*3;
+      const w0=(1-w)*(1-v),w1=(1-w)*v,w2=w*(1-v),w3=w*v;
+      let slope=0,intercept=0;
+      for(let x=0;x<=period;x++){
+        const a=3*(x&mask);
+        const i0=row0+a,i1=row1+a,i2=row2+a,i3=row3+a;
+        const m=gradients[i0]*w0+gradients[i1]*w1+gradients[i2]*w2+gradients[i3]*w3;
+        const n=(gradients[i0+1]*b+gradients[i0+2]*c)*w0+
+          (gradients[i1+1]*(b-1)+gradients[i1+2]*c)*w1+
+          (gradients[i2+1]*b+gradients[i2+2]*(c-1))*w2+
+          (gradients[i3+1]*(b-1)+gradients[i3+2]*(c-1))*w3;
+        if(x>0)for(let dx=0;dx<size;dx++){
+          const u=dx/size;
+          const noise=mix(slope*u+intercept,m*(u-1)+n,weights[dx]);
+          field[at++]+=amplitude*(noise*.81+.5);
+        }
+        slope=m;intercept=n;
+      }
     }
-    const lo=mix(mix(gradient(0,0,0),gradient(1,0,0),u),mix(gradient(0,1,0),gradient(1,1,0),u),v);
-    const hi=mix(mix(gradient(0,0,1),gradient(1,0,1),u),mix(gradient(0,1,1),gradient(1,1,1),u),v);
-    return mix(lo,hi,w)*.81+.5;
-  };
+  }
 }
 
-function worleyGrid(period,random) {
-  const seeds=Float32Array.from({length:period**3*3},()=>.13+.74*random());
-  const index=(x,y,z)=>3*(((x+period)%period)+period*(((y+period)%period)+period*((z+period)%period)));
-  return (x,y,z)=>{
-    const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);
-    let closest=3;
-    for(let c=k-1;c<=k+1;c++)for(let b=j-1;b<=j+1;b++)for(let a=i-1;a<=i+1;a++){
-      const p=index(a,b,c);
-      const dx=x-a-seeds[p],dy=y-b-seeds[p+1],dz=z-c-seeds[p+2];
-      closest=Math.min(closest,dx*dx+dy*dy+dz*dz);
+// Worley saturates at one cell. Splat each seed into just that sphere
+// instead of searching 27 cells at every voxel. Wrap all three axes.
+function worleyDistances(random){
+  const period=8,size=resolution/period,mask=resolution-1;
+  const nearest=new Float64Array(resolution**3).fill(1);
+  const jitter=()=>Math.fround(.13+.74*random());
+  for(let k=0;k<period;k++)for(let j=0;j<period;j++)for(let i=0;i<period;i++){
+    const x=(i+jitter())*size,y=(j+jitter())*size,z=(k+jitter())*size;
+    for(let iz=Math.ceil(z-size);iz<z+size;iz++){
+      const dz=(iz-z)/size;
+      const dyMax=size*Math.sqrt(1-dz*dz);
+      for(let iy=Math.ceil(y-dyMax);iy<y+dyMax;iy++){
+        const dy=(iy-y)/size,base=dy*dy+dz*dz;
+        const dxMax=size*Math.sqrt(1-base);
+        const row=((iz&mask)*resolution+(iy&mask))*resolution;
+        for(let ix=Math.ceil(x-dxMax);ix<x+dxMax;ix++){
+          const dx=(ix-x)/size,p=row+(ix&mask);
+          nearest[p]=Math.min(nearest[p],base+dx*dx);
+        }
+      }
     }
-    return 1-Math.min(1,Math.sqrt(closest));
-  };
+  }
+  return nearest;
 }
 
-export function makeCloudDensityTexture() {
-  const resolution=64,periods=[4,8,16];
+export function makeCloudDensityTexture(){
   const random=randomGenerator(20703221);
-  const perlin=periods.map(size=>perlinGrid(size,random));
-  const worley=worleyGrid(8,random);
+  const field=new Float64Array(resolution**3);
+  addPerlin(field,4,.57,random);
+  addPerlin(field,8,.29,random);
+  addPerlin(field,16,.14,random);
+  const nearest=worleyDistances(random);
   const data=new Uint8Array(resolution**3*2);
-  let index=0;
-  for(let z=0;z<resolution;z++)for(let y=0;y<resolution;y++)for(let x=0;x<resolution;x++){
-    const u=x/resolution,v=y/resolution,w=z/resolution;
-    let field=0;
-    for(const [i,period] of periods.entries())
-      field+=[.57,.29,.14][i]*perlin[i](u*period,v*period,w*period);
-    const cells=worley(u*8,v*8,w*8);
-    data[index++]=Math.round(255*T.MathUtils.clamp(mix(field,Math.max(field,cells),.46),0,1));
-    data[index++]=Math.round(255*cells);
+  for(let i=0;i<field.length;i++){
+    const cells=1-Math.sqrt(nearest[i]);
+    data[2*i]=Math.round(255*T.MathUtils.clamp(mix(field[i],Math.max(field[i],cells),.46),0,1));
+    data[2*i+1]=Math.round(255*cells);
   }
   const map=new T.Data3DTexture(data,resolution,resolution,resolution);
   map.name='Periodic Perlin–Worley Cloud Density';

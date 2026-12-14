@@ -1,14 +1,23 @@
 import * as T from 'three';
 
-const volumeSize=[184,114,138];
-const tiles=12;
-
 export function loadForegroundCloud(){
-  return new T.ImageLoader().loadAsync(new URL('./assets/foreground-cloud-volume.webp',import.meta.url).href).then(image=>{
-    const [width,height,depth]=volumeSize;
+  return loadVolume('foreground-cloud-volume.webp',[184,114,138],12);
+}
+
+export function loadGateBillows(){
+  return loadVolume('gate-billows.webp',[256,256,64],8).then(texture=>{
+    texture.wrapS=texture.wrapT=T.RepeatWrapping;
+    texture.generateMipmaps=true;
+    texture.minFilter=T.LinearMipmapLinearFilter;
+    return texture;
+  });
+}
+
+function loadVolume(file,[width,height,depth],tiles){
+  return new T.ImageLoader().loadAsync(new URL('./assets/'+file,import.meta.url).href).then(image=>{
     const atlasWidth=width*tiles,atlasHeight=height*Math.ceil(depth/tiles);
     if(image.naturalWidth!==atlasWidth||image.naturalHeight!==atlasHeight){
-      throw new Error('Invalid foreground cloud atlas dimensions');
+      throw new Error('Invalid cloud atlas dimensions: '+file);
     }
 
     // The atlas stores density and two density-weighted lighting channels.
@@ -29,7 +38,7 @@ export function loadForegroundCloud(){
     }
 
     const texture=new T.Data3DTexture(voxels,width,height,depth);
-    texture.name='Foreground Cloud Density and Light';
+    texture.name=file;
     texture.minFilter=texture.magFilter=T.LinearFilter;
     texture.needsUpdate=true;
     return texture;

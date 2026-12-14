@@ -1,22 +1,24 @@
+import {guardArena} from './gate-arena.js';
 import * as T from 'three';
 
 // Wukong faces -Z in the arrival shot. Track distance actually walked so a
 // blocked step does not advance the gait or make the feet shuffle at a boundary.
 export function makeArrivalWalk(){
-  const state={x:0,z:0,yaw:0,phase:0,weight:0};
+  const rest={x:0,z:0,yaw:0,phase:0,weight:0,running:false,accel:0,focusYaw:0};
+  const state={...rest};
   return Object.assign(state,{
-    reset(){Object.assign(state,{x:0,z:0,yaw:0,phase:0,weight:0})},
-    move(horizontal,forward,dt){
-      const magnitude=Math.hypot(horizontal,forward),scale=3.4*dt/Math.max(1,magnitude);
-      const x=T.MathUtils.clamp(state.x+horizontal*scale,-12,12);
-      const z=T.MathUtils.clamp(state.z-forward*scale,-19,6);
+    reset(){Object.assign(state,rest)},
+    move(horizontal,forward,dt,speed=3.4,stride=1.95,arena=guardArena){
+      const magnitude=Math.hypot(horizontal,forward),scale=speed*dt/Math.max(1,magnitude);
+      const x=arena.x(state.x+horizontal*scale);
+      const z=arena.z(state.z-forward*scale);
       const dx=x-state.x,dz=z-state.z,step=Math.hypot(dx,dz);
       if(step>1e-6){
         const angle=Math.atan2(-dx,-dz)-state.yaw;
         state.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-15*dt));
-        state.phase=(state.phase+step/1.95)%1;
+        state.phase=(state.phase+step/stride)%1;
       }
-      state.weight=T.MathUtils.damp(state.weight,Math.min(1,step/Math.max(.00001,3.4*dt)),14,dt);
+      state.weight=T.MathUtils.damp(state.weight,Math.min(1,step/Math.max(.00001,speed*dt)),14,dt);
       state.x=x;state.z=z;
     }
   });

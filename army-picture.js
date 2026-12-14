@@ -44,8 +44,9 @@ export function createArmyPicture(camera,settings,onError){
     geometry.computeBoundingSphere();
   }
   function update(time,distance){
-    material.opacity=1.-T.MathUtils.smoothstep(distance,36,55);
-
+    // Fade the distant ranks before their pale plate crosses the guardians' armour.
+    material.opacity=1.-T.MathUtils.smoothstep(distance,12,29);
+    group.visible=material.opacity>0;
   }
   return {group,resize,update};
 }

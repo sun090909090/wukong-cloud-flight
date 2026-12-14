@@ -72,8 +72,8 @@ export const moves = {
     {hits:[[.31,.50],[.62,.82],[.96,1.15]],damage:16,cancel:[1.46,1.76]})
 };
 export const inWindow = (time, window) => window && time >= window[0] && time < window[1];
-export function phase(name, time) {
-  const {phases} = moves[name];
+export function phase(name, time, move=moves[name]) {
+  const {phases} = move;
   if (!phases) return {Idle:'待机', Walk:'移动', Jump:'腾空'}[name];
   const i = phases.filter(end => time >= end).length;
   if (name === 'Attack1') return ['起势', '横扫', '收势', '完成'][i];

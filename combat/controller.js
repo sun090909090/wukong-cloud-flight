@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { moves,inWindow,phase } from './moves.js';
+import { moves as defaultMoves,inWindow,phase } from './moves.js';
 import { createEffects } from './arena.js';
 const v=()=>new T.Vector3();
 const WORLD_UP=new T.Vector3(0,1,0);
@@ -7,7 +7,7 @@ const clamp=T.MathUtils.clamp, step=1/90;
 
 import {capsuleContact} from './contact.js';
 
-export function controller(rig,arena,scene,camera,canvas,ui) {
+export function controller(rig,arena,scene,camera,canvas,ui,moves=defaultMoves) {
   const {model,mixer,clips}=rig;
   const fx=createEffects(scene),actor=new T.Group();actor.add(model);scene.add(actor);
   const actions=Object.fromEntries(Object.entries(clips).map(([key,clip])=>{
@@ -42,10 +42,10 @@ export function controller(rig,arena,scene,camera,canvas,ui) {
     } else action.reset().play();
     state=next;elapsed=0;hitWindows.clear();previousValid=false;fx.cut();lastUi=-1;
   }
-  function cueAttack(next){
+  function cueAttack(next,chain=false){
     const diff=direction.subVectors(arena.enemy.position,actor.position);
-    if(!respawn&&diff.lengthSq()<8)face(diff.x,diff.z);
-    play(next);
+    if(!chain&&!respawn&&diff.lengthSq()<8)face(diff.x,diff.z);
+    play(next,chain?.11:undefined);
   }
   function perform(key){
     const neutral=state==='Idle'||state==='Walk';
@@ -56,24 +56,31 @@ export function controller(rig,arena,scene,camera,canvas,ui) {
       play('Dodge');return true;
     }
     if(key==='light'&&inWindow(elapsed,moves[state].chain)){
-      cueAttack(state==='Attack1'?'Attack2':'Attack3');return true;
+      cueAttack(state==='Attack1'?'Attack2':'Attack3',true);return true;
     }
     if(!neutral||!grounded)return false;
     if(key==='jump'){grounded=false;vertical=3.9;play('Jump');return true;}
-    const next={light:'Attack1',heavy:'HeavyAttack',skill:'Ultimate'}[key];
-    if(next){cueAttack(next);return true;}
+    const next={light:'Attack1',heavy:'HeavyAttack',skill:'Ultimate',rush:'StaffRush'}[key];
+    if(actions[next]){cueAttack(next);return true;}
     return false;
   }
   function request(key){
     if(perform(key)){queued=null;return;}
     // One pending light input. A dodge must be pressed in a legal cancel window.
-    if(key==='light'&&moves[state].chain)queued={expires:clock+.26};
+    const comboRecovery=state==='Attack1'&&moves.Walk.rearCarry&&elapsed>=moves.Attack1.duration-.24;
+    if(key==='light'&&(moves[state].chain||comboRecovery))queued={expires:clock+.26};
   }
   on(window,'keydown',e=>{
-    if(!['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','KeyQ'].includes(e.code))return;
+    if(!['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','KeyQ','KeyE'].includes(e.code))return;
+    if(e.code==='KeyE'&&!actions.StaffRush)return;
     if(e.target.closest?.('button,a')&&e.code==='Space')return;
     e.preventDefault();keys.add(e.code);
-    if(!e.repeat){if(e.code==='Space')request('jump');if(e.code.startsWith('Shift'))request('dodge');if(e.code==='KeyQ')request('skill');}
+    if(!e.repeat){
+      if(e.code==='Space')request('jump');
+      if(e.code.startsWith('Shift'))request('dodge');
+      if(e.code==='KeyQ')request('skill');
+      if(e.code==='KeyE')request('rush');
+    }
   });
   on(window,'keyup',e=>keys.delete(e.code));
   function release(){keys.clear();queued=null;drag=null;accumulator=0;}
@@ -128,15 +135,33 @@ export function controller(rig,arena,scene,camera,canvas,ui) {
     if(state==='Idle'||state==='Walk'){
       readDirection();
       const moving=direction.lengthSq()>.01;
-      if(moving){actor.position.addScaledVector(direction,1.85*dt);face(direction.x,direction.z);}
+      if(moving){actor.position.addScaledVector(direction,(moves.Walk.speed??1.85)*dt);face(direction.x,direction.z);}
       if(moving!==(state==='Walk'))play(moving?'Walk':'Idle',.13);
     } else if(state==='Dodge'&&inWindow(elapsed,[.07,.26]))actor.position.addScaledVector(dodgeDir,6.5*dt);
+    const advance=moves[state].advance;
+    const travel=rig.rootMotion?.[state];
+    let advanceDistance=0;
+    if(travel){
+      const previous=travel.evaluate(start)[0];
+      advanceDistance=travel.evaluate(elapsed)[0]-previous;
+    } else if(advance){
+      const [begin,end]=advance.window;
+      const progress=T.MathUtils.smoothstep(elapsed,begin,end)-T.MathUtils.smoothstep(start,begin,end);
+      advanceDistance=advance.distance*progress;
+    }
+    if(advanceDistance){
+      direction.set(0,0,1).applyQuaternion(actor.quaternion);
+      actor.position.addScaledVector(direction,advanceDistance);
+    }
     const radius=Math.hypot(actor.position.x,actor.position.z);
     if(radius>5.86){actor.position.x*=5.86/radius;actor.position.z*=5.86/radius;}
     // Keep the character capsule outside the training post.
     const dx=actor.position.x-arena.enemy.position.x,dz=actor.position.z-arena.enemy.position.z,sep=Math.hypot(dx,dz);
     if(!respawn&&sep<.48){actor.position.x=arena.enemy.position.x+.48*(sep?dx/sep:0);actor.position.z=arena.enemy.position.z+.48*(sep?dz/sep:-1);}
-    mixer.update(dt);rig.lockGrips();sampleWeapon();
+    mixer.update(dt);
+    const walk=actions.Walk;
+    rig.lockGrips(moves.Walk.rearCarry&&walk.isScheduled()?walk.getEffectiveWeight():0);
+    sampleWeapon();
     if(!previousValid){prevTip.copy(tip);prevHeel.copy(heel);previousValid=true;}
     const move=moves[state];
     let active=false;
@@ -154,7 +179,10 @@ export function controller(rig,arena,scene,camera,canvas,ui) {
     fx.step(dt,move.trail?inWindow(elapsed,move.trail):active,tip,heel);prevTip.copy(tip);prevHeel.copy(heel);
     if(queued&&(clock>queued.expires||perform('light')))queued=null;
     if(!moves[state].loop&&elapsed>=moves[state].duration&&(grounded||state!=='Jump')){
-      if(!grounded)play('Jump');else play('Idle');
+      if(!grounded)play('Jump');
+      else if(queued&&moves.Walk.rearCarry&&state==='Attack1'&&clock<=queued.expires){
+        queued=null;cueAttack('Attack1');
+      }else play('Idle');
     }
     recoil=Math.max(0,recoil-dt*4.2);
     arena.body.rotation.x=.19*recoil*Math.sin(recoil*6);
@@ -176,7 +204,7 @@ export function controller(rig,arena,scene,camera,canvas,ui) {
       camera.position.copy(cameraFocus).add(cameraOffset);camera.lookAt(cameraFocus);
       if(lastUi<0||clock-lastUi>=.045){
         const move=moves[state],t=move.loop?elapsed%move.duration:Math.min(elapsed,move.duration);
-        ui.draw({state,label:move.label,time:t,move,phase:phase(state,t),queued:!!queued,health,hits,grounded,
+        ui.draw({state,label:move.label,time:t,move,phase:phase(state,t,move),queued:!!queued,health,hits,grounded,
           active:move.hits.some(w=>inWindow(t,w)),combo:['Attack1','Attack2','Attack3'].indexOf(state)+1});
         lastUi=clock;
       }

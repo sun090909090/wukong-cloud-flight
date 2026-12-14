@@ -1,9 +1,34 @@
 import { Canvas,createElement as h,createRoot,useEffect,useFrame,useRef,useThree } from '../vendor/combat-react.min.js';
 import { buildArena } from './arena.js';
-import { loadRig } from './rig.js';
+import { loadRig } from './rig.js?v=landed-idle';
 import { controller } from './controller.js';
+import {moves as defaultMoves} from './moves.js';
+import {heavyOptions,importedHeavy} from './imported-heavy.js';
+import {staffRush,staffRushMove} from './staff-rush.js';
+import {rearCarryMoves,rearCarryCombo} from './afternoon-combo.js?v=landed-idle';
+import {previewMoves} from './sweep-preview.js';
 
+import {sequenceMoves} from './staff-sequence.js';
+import {mocapRig} from './staff-mocap.js';
 const el=id=>document.getElementById(id);
+const preview=new URLSearchParams(location.search).get('sweep');
+const capturedSweep=preview==='reference';
+const lightOptions=preview==='mocap'?mocapRig:preview==='staff'?{moves:sequenceMoves,daytimeCape:true}:capturedSweep?{sweepReference:'./combat/reference-sweep.glb',moves:previewMoves}:preview==='original'?{}:{...rearCarryCombo,moves:rearCarryMoves};
+const sweepOptions={...lightOptions,importedHeavy:heavyOptions,staffRush,
+  moves:{...lightOptions.moves??defaultMoves,HeavyAttack:importedHeavy,StaffRush:staffRushMove}};
+if(capturedSweep){
+  document.querySelector('h1').textContent='演武台 · 三连试接';
+  document.querySelector('#sweep-preview').textContent='切回原版棍法';
+  document.querySelector('#sweep-preview').href='./combat.html?sweep=original';
+}
+if(preview==='library'||preview===null){
+  document.querySelector('h1').textContent='演武台 · 免费动作库';
+  document.querySelector('#library-help').hidden=false;
+}
+if(preview==='staff'||preview==='mocap'){
+ document.querySelector('h1').textContent=preview==='mocap'?'演武台 · 棍术动捕':'演武台 · 持棍三连';
+ document.querySelector('#library-help').hidden=false;
+}
 let lastState,noticeTimer;
 const ui={
   mouse:el('mouse'),reset:el('reset'),
@@ -36,9 +61,9 @@ function Arena(){
   useEffect(()=>{
     let mounted=true;
     const arena=buildArena(scene);gl.domElement.tabIndex=0;gl.domElement.setAttribute('aria-label','演武台战斗操作区');
-    loadRig(gl).then(rig=>{
+    loadRig(gl,sweepOptions).then(rig=>{
       if(!mounted)return;
-      game.current=controller(rig,arena,scene,camera,gl.domElement,ui);
+      game.current=controller(rig,arena,scene,camera,gl.domElement,ui,sweepOptions.moves);
       el('loading').hidden=true;ui.mouse.disabled=ui.reset.disabled=false;
     }).catch(failed);
     return ()=>{mounted=false;game.current?.dispose();};

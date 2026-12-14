@@ -1,0 +1,246 @@
+import {duelArena} from './gate-arena.js';
+import * as T from 'three';
+import {createLightningStrokes,discharge} from './yangjian-thunder.js?v=gold-seal';
+
+const tau=Math.PI*2, lanes=6, maxSites=1+5+lanes*lanes;
+const waveOffsets=[[-.29,.18],[.27,-.23],[.04,.28]];
+const warningTimes=[1.02,.94,.89];
+const afterglow=.68;
+const ice=[.24,.53,1],white=[.84,.94,1];
+const {smoothstep:ease}=T.MathUtils;
+
+// Each wave snapshots the player once. The exact same disks drive the
+// warning, lightning and contact test. A gap separates each pair of disks.
+function lockWave(sites,hero,floor,wave){
+  let n=0;
+  function add(x,z,radius,delay){
+    if(!duelArena.contains(x,z))return;
+    for(let i=0;i<n;i++){
+      const s=sites[i];
+      if(Math.hypot(x-s.at.x,z-s.at.z)<s.radius+radius+.70)return;
+    }
+    const s=sites[n++];
+    s.at.set(x,floor+.38,z);
+    s.radius=radius;s.delay=delay;s.seed=wave*41+n*3.97;
+  }
+  add(hero.x,hero.z,1.56,0);
+  const spokes=5;
+  for(let i=0;i<spokes;i++){
+    const angle=wave*2.4+tau*i/spokes;
+    const reach=4.1+.28*Math.cos(i*3+wave);
+    add(hero.x+reach*Math.cos(angle),hero.z+reach*Math.sin(angle),1.35,.045*(i%3));
+  }
+  // Shift the grid each wave so the safe lanes move between pulses.
+  const [offsetX,offsetZ]=waveOffsets[wave-1];
+  for(let row=0;row<lanes;row++)for(let col=0;col<lanes;col++){
+    const seed=col*13.4+row*8.1+wave*3.6;
+    const x=T.MathUtils.lerp(-duelArena.halfWidth,duelArena.halfWidth,(col+.5+offsetX)/lanes);
+    const z=T.MathUtils.lerp(duelArena.minZ,duelArena.maxZ,(row+.5+offsetZ)/lanes);
+    add(x+.27*Math.sin(seed),z+.27*Math.cos(seed*4),1.88,.07*(1+Math.sin(seed*2)));
+  }
+  return n;
+}
+
+export function createStormField(layer,depth,emission,light){
+  const sites=Array.from({length:maxSites},()=>({at:new T.Vector3()}));
+  const arcs=createLightningStrokes(layer,depth,emission,'云海·连环落雷',maxSites*192+1800,true);
+  // Add light where a fork crosses its impact ring. Alpha is depth in this
+  // render target, so replace it instead of accumulating it with RGB.
+  Object.assign(arcs.strokes.material,{
+    transparent:true,forceSinglePass:true,depthWrite:false,
+    blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
+    blendSrcAlpha:T.OneFactor,blendDstAlpha:T.ZeroFactor
+  });
+  const ground=new T.PlaneGeometry(2,2);
+  const delays=new T.InstancedBufferAttribute(new Float32Array(maxSites),1);
+  ground.setAttribute('delay',delays);
+  const clock={value:0},lead={value:1};
+  const circles=new T.InstancedMesh(ground,new T.ShaderMaterial({
+    uniforms:{...depth,clock,lead},side:T.DoubleSide,
+    vertexShader:`
+      attribute float delay;
+      uniform float clock;
+      varying float age,eyeDepth;
+      varying vec2 p;
+      void main(){
+        p=(uv*2.-1.)*1.45;
+        age=clock-delay;
+        vec4 v=modelViewMatrix*instanceMatrix*vec4(position,1.);
+        eyeDepth=-v.z;
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`
+      ${emission}
+      uniform float lead;
+      varying float age;
+      varying vec2 p;
+      void main(){
+        float r=length(p);
+        if(age<0.){
+          float progress=smoothstep(-lead,0.,age);
+          float rim=exp(-abs(r-1.)*42.);
+          float inner=exp(-abs(r-(1.-progress)) * 32.);
+          float ticks=pow(max(0.,cos(atan(p.y,p.x)*12.)),6.);
+          float mask=rim*(.96+.37*ticks)+inner*.7+.13*(1.-smoothstep(.8,1.,r));
+          vec3 color=mix(vec3(.17,.64,1.),vec3(.85,.96,1.),progress*progress);
+          emit(color*mask*(.64+progress*.84)*smoothstep(-lead,-lead+.13,age));
+        }else{
+          float t=clamp(age/.65,0.,1.);
+          float angle=atan(p.y,p.x);
+          float front=1.-pow(1.-t,4.);
+          float curl=sin(7.*angle+5.*t)+.55*cos(13.*angle-7.*t);
+          float lip=(r-.18-front*(.81+.14*curl))*6.;
+          float spray=exp(-lip*lip)*(.55+.30*curl)*(1.-smoothstep(.86,1.38,r));
+          float core=exp(-r*r*10.)*(1.-smoothstep(.06,.40,age));
+          float glare=exp(-abs(p.y)*42.-abs(p.x)*3.7);
+          float falloff=1.-.72*smoothstep(10.,21.,eyeDepth);
+          emit((vec3(.32,.57,1.)*spray*.63+vec3(.49,.78,1.)*(core*6.+glare*2.))
+            *falloff*(1.-t));
+        }
+      }`
+  }),maxSites);
+  circles.name='云海·落雷预警';circles.frustumCulled=false;layer.add(circles);
+  const stamp=new T.Matrix4(),size=new T.Vector3(),top=new T.Vector3(),p=new T.Vector3(),q=new T.Vector3();
+  const screen=new T.Vector3(),right=new T.Vector3();
+
+  let wave,remaining,until,count,channelSide;
+  function reset(){
+    wave=remaining=count=0;until=0;
+    circles.visible=arcs.strokes.visible=false;
+  }
+  reset();
+  function cast(){
+    wave=0;remaining=waveOffsets.length;until=0;
+  }
+  function start(target,floor){
+    channelSide=0;
+    lead.value=warningTimes[wave];
+    clock.value=-lead.value;
+    count=lockWave(sites,target,floor,++wave);
+    for(let i=0;i<count;i++){
+      const s=sites[i];
+      stamp.makeRotationX(-Math.PI/2).scale(size.setScalar(1.45*s.radius)).setPosition(s.at);
+      circles.setMatrixAt(i,stamp);
+      delays.setX(i,s.delay);
+    }
+    circles.count=count;circles.visible=true;
+    delays.needsUpdate=circles.instanceMatrix.needsUpdate=true;
+    remaining--;
+    until=lead.value+afterglow;
+  }
+  function step(dt,target,floor,onStrike){
+    until-=dt;
+    if(remaining&&until<=0)start(typeof target==='function'?target(warningTimes[wave]):target,floor);
+    if(!count)return;
+    const before=clock.value;
+    clock.value+=dt;
+    for(let i=0;i<count;i++){
+      const s=sites[i];
+      if(before<s.delay&&clock.value>=s.delay)onStrike(s.at,s.radius,i);
+    }
+    if(clock.value>afterglow){count=0;circles.visible=false}
+  }
+  // Rebuild just once per rendered pose, independently of combat substeps.
+  function draw(camera){
+    arcs.begin();
+    right.setFromMatrixColumn(camera.matrixWorld,0);
+    for(let i=0;i<count;i++){
+      const {at,radius,delay,seed}=sites[i],age=clock.value-delay;
+      if(age<-.19||age>.61)continue;
+      const nearTarget=i<6;
+      // Suppress overlapping background shafts. All sites retain
+      // their warning, contact flash and ground discharge at the locked point.
+      screen.copy(at).project(camera);
+      const edge=ease(Math.abs(screen.x),.09,.34);
+      const framed=ease(screen.y,-1.06,-.72)*(1-ease(Math.abs(screen.x),.97,1.18));
+      if(!nearTarget&&(Math.abs(screen.x)>1.35||screen.y< -1.32||screen.z>1))continue;
+      arcs.view.subVectors(camera.position,at).normalize();
+      // Leaders rise from the locked sites before the return stroke.
+      // Keep the middle of the warning and the player's silhouette open.
+      if(age<0){
+        if(nearTarget&&framed>.01){
+          const charge=ease(age,-.19,0);
+          for(const side of [-1,1]){
+            q.copy(at).addScaledVector(right,side*radius*(.34+.69*charge));
+            q.y+=charge*(1.1+.43*Math.cos(seed+side));
+            arcs.bolt(at,q,seed+side,.066,charge*1.35,ice);
+          }
+        }
+        continue;
+      }
+      const flash=seed+(age>.21?2.75:0);
+      const returnStroke=discharge(age);
+      const strength=nearTarget?1:.22+.19*(.5+.5*Math.sin(seed));
+      const energy=(.36+returnStroke)*strength*(1-ease(age,.16,.53));
+      if(i===0&&returnStroke*13>light.intensity){
+        light.position.copy(at).addScaledVector(right,1.22);light.position.y+=1.07;
+        light.color.setHex(0xa2ceff);light.intensity=returnStroke*13;
+      }
+      top.set(at.x+.78*Math.sin(seed),at.y+14,at.z+1.08*Math.cos(seed));
+      // A slanted main channel comes in beside the hero. Outside the
+      // central lane, several thinner channels converge at the same foot.
+      const weight=framed*(i===0?.78:edge);
+      if(i===0){
+        if(!channelSide)channelSide=screen.x>0?1:-1;
+        top.addScaledVector(right,channelSide*6.2);
+      }
+      if(weight>.02){
+        const width=(nearTarget?.45:.16)*(1+.11*Math.sin(seed));
+        arcs.bolt(top,at,flash,width,energy*weight*4.12,ice,true,nearTarget?3:1);
+        if(nearTarget&&age<.32){
+          for(const side of [-1,1]){
+            p.copy(top).addScaledVector(right,side*(.54+.23*Math.sin(seed)));
+            arcs.bolt(p,at,flash+side*.6,.175,weight*energy*1.58,white);
+          }
+          arcs.line(at,top,1.05,ice,weight*energy*.54,.54);
+          // A second broad, short column scatters into the spray at the foot.
+          q.copy(at).lerp(top,.22);
+          arcs.line(at,q,1.33,white,weight*energy*.47,.12);
+        }
+      }
+      // A broad blue corona at the foot of the filament fades into the mist.
+      const glow=energy*(1-ease(age,.06,.49));
+      p.copy(at);p.y+=.11;
+      q.copy(p);q.y-=.37;
+      arcs.line(p,q,1.06*radius,ice,glow*.34,.02);
+      q.y=p.y+.79;
+      arcs.line(p,q,1.06*radius,ice,glow*.34,.03);
+      const detail=nearTarget?7:3;
+      const residue=(1-ease(age,.20,.61))*strength;
+      for(let j=0;j<detail;j++){
+        const a=seed+j*tau/detail,dx=Math.cos(a),dz=Math.sin(a);
+        const length=radius*(.72+.34*Math.cos(5.*j+seed))*(.38+.64*ease(age,0,.22));
+        if(nearTarget){
+          q.set(at.x+dx*length,at.y+(.74+.42*Math.cos(seed+j*3))*ease(age,-.05,.18),at.z+dz*length);
+          arcs.line(at,q,.24,ice,glow*.89,1.83);
+          if(j%2===0&&age<.31){
+            q.y+=.33;q.addScaledVector(right,.63*Math.cos(seed+j));
+            arcs.bolt(at,q,seed+j*.41,.081,glow*1.53,ice);
+          }
+        }
+        p.copy(at);
+        const steps=nearTarget?10:4;
+        for(let k=1;k<=steps;k++){
+          const r=length*k/steps,zig=.11*Math.sin(j*3+k*9+flash);
+          q.set(at.x+r*dx+zig*dz,at.y+.06+.07*Math.cos(k+flash),at.z+r*dz-zig*dx);
+          arcs.line(p,q,.061,ice,(energy+.43*residue)*(1.3-.95*k/steps),.76,true);
+          p.copy(q);
+        }
+      }
+      // Short, ballistic chips travel past the expanding ring.
+      for(let j=0;j<(nearTarget?24:8);j++){
+        const angle=seed+j*2.4,t=age+.044-.025*(1+Math.sin(j*7));
+        if(t<0)continue;
+        const speed=radius*(4.3+2.2*Math.cos(seed+j*3));
+        const vy=3.85+2.13*Math.sin(j*8+seed),tail=Math.max(0,t-.044);
+        const vx=speed*Math.cos(angle),vz=speed*Math.sin(angle);
+        p.set(at.x+t*vx,at.y+t*(vy-9*t),at.z+t*vz);
+        q.set(at.x+tail*vx,at.y+tail*(vy-9*tail),at.z+tail*vz);
+        if(p.y>at.y)arcs.line(p,q,.047,j%4?white:ice,3.7*strength*(1-ease(t,.09,.32)),.23);
+      }
+    }
+    arcs.finish();
+  }
+  return {reset,cast,step,draw,get active(){return remaining>0||count>0},
+    get visible(){return circles.visible||arcs.strokes.visible}};
+}

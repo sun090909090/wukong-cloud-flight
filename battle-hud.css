@@ -1,0 +1,97 @@
+#battle-hud,#battle-settings{display:none}
+.skirmish:not(.clean-view) #battle-hud{display:grid}
+.skirmish:not(.clean-view) #battle-settings{display:block}
+
+#battle-hud{
+  position:fixed;top:4.5%;left:3.5%;width:clamp(216px,23vw,350px);
+  grid-template-columns:clamp(52px,5vw,76px) minmax(0,1fr);align-items:center;gap:13px;
+  color:#f6e7c3;font:700 14px/1.25 "Songti SC","STSong",serif;
+  text-shadow:0 1px 4px #111318;pointer-events:none
+}
+.wukong-portrait{
+  aspect-ratio:1;overflow:hidden;border:2px solid #bc955a;border-radius:50%;
+  background:radial-gradient(circle at 42% 32%,#614c33,#171d24 78%);
+  box-shadow:0 0 0 1px #18150e,0 2px 6px #0d1018b3,inset 0 0 6px #b089524d
+}
+.wukong-portrait img{display:block;width:100%;height:100%;object-fit:cover}
+.battle-hud-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-inline:2px}
+.battle-hud-top strong{font-size:clamp(17px,1.8vw,23px);letter-spacing:.1em}
+#player-health-count{font:650 14px/1 system-ui;font-variant-numeric:tabular-nums}
+.player-health-track{
+  position:relative;height:11px;margin:5px 3px 6px;padding:1px;
+  border:1px solid #b9975c;border-radius:2px;background:#191c25;
+  box-shadow:0 0 0 1px #161416,0 1px 4px #15111a88
+}
+.player-health-track::before,.player-health-track::after{
+  content:"";position:absolute;top:2px;width:5px;height:5px;background:#423120;border:1px solid #b9975c;transform:rotate(45deg)
+}
+.player-health-track::before{left:-5px}.player-health-track::after{right:-5px}
+#player-health-fill{
+  display:block;height:100%;border-radius:1px;transform-origin:left;
+  background:linear-gradient(#ef7c55,#c94032 48%,#912724);transition:transform .18s ease-out
+}
+.battle-hud-meta{
+  display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-height:18px;font-size:13px;line-height:1.25
+}
+.battle-hud-mark,#player-combat-state{color:#ecc27a}
+.battle-hud-mark{margin-right:4px}
+#player-combat-state{padding-left:8px;border-left:1px solid #d6b47870}
+
+#battle-settings{position:fixed;top:4.5%;right:3.5%;color:#f6e7c3;z-index:4}
+#settings-toggle{
+  list-style:none;display:grid;justify-items:center;gap:3px;color:#f6e7c3;
+  font:700 14px/1.2 "Songti SC","STSong",serif;cursor:pointer;
+  text-shadow:0 2px 4px #151117,0 0 6px #0e141e
+}
+#settings-toggle::-webkit-details-marker{display:none}
+#settings-toggle:focus-visible,#battle-settings button:focus-visible,#battle-settings select:focus-visible{
+  outline:2px solid #ffdea7;outline-offset:4px
+}
+.settings-medallion{
+  position:relative;isolation:isolate;display:grid;place-items:center;width:48px;height:48px;
+  clip-path:polygon(27% 0,73% 0,100% 27%,100% 73%,73% 100%,27% 100%,0 73%,0 27%);
+  color:#e8be7f;background:linear-gradient(155deg,#efd29d,#886238 68%,#d4a976)
+}
+.settings-medallion::before{
+  content:"";position:absolute;inset:2px;z-index:-1;clip-path:inherit;
+  background:radial-gradient(circle at 45% 30%,#343d43,#171e27 85%)
+}
+.settings-gear{
+  display:block;width:25px;height:25px;
+  background:linear-gradient(145deg,#ffdfa6,#b67e3d);
+  mask-image:radial-gradient(circle,transparent 0 22%,#000 24%);
+  clip-path:polygon(
+    36.2% 16.7%,41.7% 13.9%,41.5% 1.7%,58.5% 1.7%,58.3% 13.9%,63.8% 16.7%,69.6% 18.6%,78.1% 9.9%,90.1% 21.9%,81.4% 30.4%,
+    83.3% 36.2%,86.1% 41.7%,98.3% 41.5%,98.3% 58.5%,86.1% 58.3%,83.3% 63.8%,81.4% 69.6%,90.1% 78.1%,78.1% 90.1%,69.6% 81.4%,
+    63.8% 83.3%,58.3% 86.1%,58.5% 98.3%,41.5% 98.3%,41.7% 86.1%,36.2% 83.3%,30.4% 81.4%,21.9% 90.1%,9.9% 78.1%,18.6% 69.6%,
+    16.7% 63.8%,13.9% 58.3%,1.7% 58.5%,1.7% 41.5%,13.9% 41.7%,16.7% 36.2%,18.6% 30.4%,9.9% 21.9%,21.9% 9.9%,30.4% 18.6%
+  )
+}
+#settings-toggle:hover .settings-medallion,#battle-settings[open] .settings-medallion{
+  color:#ffe8b1;filter:brightness(1.13)
+}
+.battle-settings-panel{
+  position:absolute;top:calc(100% + 9px);right:0;width:220px;padding:11px;display:grid;gap:10px;
+  background:#171f2af5;border:1px solid #ad8b5b;border-radius:5px;
+  box-shadow:0 8px 24px #0b111eb0
+}
+#battle-settings:not([open]) .battle-settings-panel{display:none}
+#battle-settings #cloud-options{
+  position:static;justify-content:space-between;gap:12px;min-height:34px;padding:0 4px;
+  color:#f6e7c3;font:600 14px/1.2 system-ui
+}
+#battle-settings #cloud-quality{min-width:65px;color:#f8e8c8;border-color:#927550;background:#293340}
+#battle-settings #disengage{
+  min-height:37px;padding:7px 10px;
+  color:#f4d9b3;border-color:#8b6650;background:#4a312fc9;font:600 14px/1.2 system-ui
+}
+#battle-settings #disengage:hover{background:#652f28}
+@media(max-width:710px){
+  #battle-hud{left:4%;top:3%}
+  #battle-settings{right:4%;top:3%}
+  .skirmish #duel-hud{top:calc(3% + 82px);width:56vw}
+}
+@media(prefers-reduced-motion:reduce){#player-health-fill{transition:none}}
+
+#combo-hint{color:#ffdfa0;font-weight:700}
+.combo-help{margin:0;color:#e2cfab;font:500 12px/1.55 system-ui}

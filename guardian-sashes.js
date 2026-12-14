@@ -36,6 +36,14 @@ export function createSashes(index,height,time){
         #include <color_fragment>
         float seam=1.-smoothstep(.04,.095,min(silkUV.y,1.-silkUV.y));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.25,.065),.45*seam);
+      `).replace('#include <opaque_fragment>',`
+        // Cloud light reaches the silk on either side of the same fold.
+        // Lift the shadow side without flattening the folds in direct light.
+        vec3 cloudLight=normalize(mat3(viewMatrix)*vec3(.32,-.48,.81));
+        float through=.48+.26*abs(dot(normal,cloudLight));
+        float luma=dot(outgoingLight,vec3(.213,.715,.072));
+        outgoingLight+=diffuseColor.rgb*through*(1.-smoothstep(.06,.58,luma));
+        #include <opaque_fragment>
       `).replace('#include <fog_fragment>','vec3 silkLit=gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb=mix(gl_FragColor.rgb,silkLit,.72);');
     };
     m.customProgramCacheKey=()=>String(index*2+strand);
