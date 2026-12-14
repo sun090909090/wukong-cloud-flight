@@ -6,7 +6,7 @@ import {makeGateHitRecoil} from './gate-hit-recoil.js?v=counterplay';
 import {yangjianMoves as poses,airborneHeight,bodyTurn,yangjianSize} from './yangjian-moves.js?v=clinch1';
 import {makeYangjianSteps} from './yangjian-locomotion.js?v=clinch1';
 import {makeRiptideThrow} from './yangjian-throw.js';
-import {createYangjianEffects} from './yangjian-effects.js?v=half-health-aim';
+import {createYangjianEffects} from './yangjian-effects.js?v=arena-lightning';
 import {createImpactMist} from './storm-mist.js?v=thunderfield';
 import {createCloudMotion} from './gate-cloud-motion.js';
 import {sweepingStrike as strike,strikePhase,strikeTime} from './sweeping-strike.js?v=skill-links';
@@ -77,7 +77,9 @@ function healthBar(enemy,color){
 }
 export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,renderer){
   const bossFx=createYangjianEffects(scene,reflection,{floor});
-  const array=bossFx.array;
+  const {array,weatherField}=bossFx;
+  const weatherOrigin=new T.Object3D();
+  let weatherStrikeIn=1.8;
   const root=new T.Group();root.name='南天门守军';root.visible=false;scene.add(root);
   const guards=[],fx=createEffects(scene),sweepFx=createGateSweepEffects(scene),contact=new T.Vector3();
   const mist=createImpactMist(sweepFx.layer,densityMap);
@@ -199,6 +201,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
   }
   function beginBoss({actor,model,motion,height,weapon,tip}){
     if(!fighter||phase!=='cleared')return false;
+    weatherStrikeIn=1.8;
     rage=0;
     dragonCooldown=sageCooldown=sweepCooldown=0;sage.reset();comboFollow=null;
     const boss=bossEnemy??=healthBar({anchor:actor,body:model,motion,height,weapon,tip,impact:new T.Vector3(),recoil:makeGateHitRecoil(model),boss:true},0xffb44f);
@@ -1238,9 +1241,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     if(bossRound){
       if(phase==='active'&&bossEnemy.hp){
         bossFx.field.draw(camera);
+        if(weatherField.active)weatherField.draw(camera);
+        else if(weatherField.visible)weatherField.reset();
         if(bossFx.eclipse.active)bossFx.eclipse.lightning(camera);
       }
-      else bossFx.field.reset();
+      else{bossFx.field.reset();weatherField.reset()}
     }
     const contacts=sweepFx.actors;
     let support=1;
@@ -1655,6 +1660,23 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
           contact.copy(hero.position).addScaledVector(up,.55);
           damagePlayer(contact,1,bossEnemy.anchor,hero,camera,true);
         });
+        if(bossEnemy.hp<=bossEnemy.max*.30){
+          if(!blocked&&!bossFx.field.active&&!weatherField.active){
+            weatherStrikeIn-=dt;
+            if(weatherStrikeIn<=0){
+              weatherField.cast();
+              weatherStrikeIn=2.1+Math.random()*1.9;
+            }
+          }
+          if(weatherField.active)weatherField.step(dt,hero.position,floor,(at,radius)=>{
+            stormImpact(at,0,hero.position);
+            if(!hp||clinch||bound||protectedPlayer()||
+                Math.hypot(hero.position.x-at.x,hero.position.z-at.z)>=radius)return;
+            contact.copy(hero.position).addScaledVector(up,.55);
+            weatherOrigin.position.copy(at);
+            damagePlayer(contact,1,weatherOrigin,hero,camera,true);
+          });
+        }
       }
       lastHeel.copy(heel);lastTip.copy(tip);lastHand.copy(staffHand);
       if(!hp){

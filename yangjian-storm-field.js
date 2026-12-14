@@ -41,9 +41,11 @@ function lockWave(sites,hero,floor,wave){
   return n;
 }
 
-export function createStormField(layer,depth,emission,light){
-  const sites=Array.from({length:maxSites},()=>({at:new T.Vector3()}));
-  const arcs=createLightningStrokes(layer,depth,emission,'云海·连环落雷',maxSites*192+1800,true);
+export function createStormField(layer,depth,emission,light,ambient=false){
+  const capacity=ambient?1:maxSites;
+  const sites=Array.from({length:capacity},()=>({at:new T.Vector3()}));
+  const arcs=createLightningStrokes(layer,depth,emission,ambient?'雷暴·落雷':'云海·连环落雷',
+    ambient?1024:maxSites*192+1800,true);
   // Add light where a fork crosses its impact ring. Alpha is depth in this
   // render target, so replace it instead of accumulating it with RGB.
   Object.assign(arcs.strokes.material,{
@@ -52,7 +54,7 @@ export function createStormField(layer,depth,emission,light){
     blendSrcAlpha:T.OneFactor,blendDstAlpha:T.ZeroFactor
   });
   const ground=new T.PlaneGeometry(2,2);
-  const delays=new T.InstancedBufferAttribute(new Float32Array(maxSites),1);
+  const delays=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
   ground.setAttribute('delay',delays);
   const clock={value:0},lead={value:1};
   const circles=new T.InstancedMesh(ground,new T.ShaderMaterial({
@@ -98,8 +100,8 @@ export function createStormField(layer,depth,emission,light){
             *falloff*(1.-t));
         }
       }`
-  }),maxSites);
-  circles.name='云海·落雷预警';circles.frustumCulled=false;layer.add(circles);
+  }),capacity);
+  circles.name=ambient?'雷暴·落雷预警':'云海·落雷预警';circles.frustumCulled=false;layer.add(circles);
   const stamp=new T.Matrix4(),size=new T.Vector3(),top=new T.Vector3(),p=new T.Vector3(),q=new T.Vector3();
   const screen=new T.Vector3(),right=new T.Vector3();
 
@@ -110,13 +112,21 @@ export function createStormField(layer,depth,emission,light){
   }
   reset();
   function cast(){
-    wave=0;remaining=waveOffsets.length;until=0;
+    wave=0;remaining=ambient?1:waveOffsets.length;until=0;
   }
   function start(target,floor){
     channelSide=0;
-    lead.value=warningTimes[wave];
+    lead.value=ambient?.88:warningTimes[wave];
     clock.value=-lead.value;
-    count=lockWave(sites,target,floor,++wave);
+    if(ambient){
+      const site=sites[0],angle=Math.random()*tau;
+      // Bias some bolts close enough to threaten a stationary player.
+      const distance=Math.random()<.36?.35+Math.random()*.85:1.8+Math.random()*3.5;
+      site.at.set(target.x+Math.cos(angle)*distance,floor+.38,target.z+Math.sin(angle)*distance);
+      duelArena.confine(site.at);
+      site.radius=1.4;site.delay=0;site.seed=Math.random()*97;
+      count=1;
+    }else count=lockWave(sites,target,floor,++wave);
     for(let i=0;i<count;i++){
       const s=sites[i];
       stamp.makeRotationX(-Math.PI/2).scale(size.setScalar(1.45*s.radius)).setPosition(s.at);

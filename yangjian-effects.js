@@ -1,7 +1,7 @@
 import {createEclipse} from './yangjian-eclipse.js?v=storm-god';
 import {createArray} from './yangjian-array.js?v=celestial-seals';
 import * as T from 'three';
-import {createStormField} from './yangjian-storm-field.js?v=storm-wake';
+import {createStormField} from './yangjian-storm-field.js?v=arena-lightning';
 import {createThunder,discharge} from './yangjian-thunder.js?v=gold-seal';
 import {createSpirits} from './yangjian-spirits.js?v=half-health-aim';
 import {createStaffSlash} from './staff-slash.js?v=storm-wake';
@@ -41,6 +41,7 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
   const thunder=createThunder(trail.emissionScene,depthUniforms,emission);
   const light=new T.PointLight(0x81ccff,0,6.5,2);
   const field=createStormField(trail.emissionScene,depthUniforms,emission,light);
+  const weatherField=createStormField(trail.emissionScene,depthUniforms,emission,light,true);
   const judgment=createJudgment(trail.emissionScene,depthUniforms,emission);
   const plane=new T.PlaneGeometry(2,2);
   const cue=new T.Group();
@@ -176,10 +177,10 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
         }
       }
     },
-    eclipse,array,field,prepareTiger:spirits.prepareTiger,
+    eclipse,array,field,weatherField,prepareTiger:spirits.prepareTiger,
     emissionScene:trail.emissionScene,
     tune:trail.tune,
-    get visible(){return eclipse?.active||array?.visible||judgment.root.visible||field.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)},
+    get visible(){return eclipse?.active||array?.visible||judgment.root.visible||field.visible||weatherField.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)},
     trackDepth(depth,w,h){
       trail.trackDepth(depth,w,h);
       opaqueDepth.value=depth;targetSize.value.set(w,h);
@@ -299,7 +300,7 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
       age.value=Math.min(1,age.value+dt/.61);ring.visible=age.value<1;
     },
     reset(){
-      field.reset();this.conceal();thunder.bind(null,0);ring.visible=streak.visible=false;age.value=1;strength.value=light.intensity=0;trail.reset();
+      field.reset();weatherField.reset();this.conceal();thunder.bind(null,0);ring.visible=streak.visible=false;age.value=1;strength.value=light.intensity=0;trail.reset();
     }
   };
 }
