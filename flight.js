@@ -5,11 +5,12 @@ import {makeSkyPose} from './flight-pose.js?v=comet';
 import {mistLobe} from './storm-mist.js?v=fall';
 import {sweepingStrike} from './sweeping-strike.js?v=skill-links';
 import {gateWalkSpeed,gateWalkStride,gateRunSpeed,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
-import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=clinch1';
-import {createGateSkirmish} from './gate-skirmish.js?v=clinch1';
+import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=rage-motion';
+import {createGateSkirmish} from './gate-skirmish.js?v=rage-motion';
+import {createBattleControls} from './battle-controls.js?v=mobile-1';
 import {makeArrivalWalk,makeWalkPose} from './arrival-walk.js?v=arena';
 import {bendCape as applyCapeBend} from './cape-bend.js?v=rise';
-import {createCloudRenderer} from './cloud-rendering.js?v=storm-wake';
+import {createCloudRenderer} from './cloud-rendering.js?v=mobile-1';
 import * as T from 'three';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js?v=rise';
@@ -18,7 +19,7 @@ import { createOpening } from './opening.js?v=guardian-fill';
 import { OBJLoader } from './vendor/addons/loaders/OBJLoader.js';
 import { createFlightCombat } from './flight-combat.js?v=fall';
 import { ascent,confrontation,encounterDistance } from './heaven-gate.js';
-import {createYangjianEntrance} from './yangjian-entrance.js?v=clinch1';
+import {createYangjianEntrance} from './yangjian-entrance.js?v=eclipse';
 const el=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})}catch(error){el('message').textContent='当前浏览器无法启动 WebGL，请开启硬件加速后重新打开。';el('start').hidden=true;throw error}
@@ -60,12 +61,15 @@ const yangjian=createYangjianEntrance(scene,renderer,stormReflection,el('yangjia
 const atmosphere=createCloudRenderer(renderer,{terrain:true,middle:false});
 const cloudSelect=el('cloud-quality'),cloudOptions=el('cloud-options');
 const battleSettings=el('battle-settings'),settingsToggle=el('settings-toggle');
+const actionControls=createBattleControls(battleSettings);
 const battleQualitySlot=el('battle-quality-slot'),generalQualitySlot=el('general-quality-slot');
 const playerHealth=el('player-health'),playerHealthCount=el('player-health-count'),playerHealthFill=el('player-health-fill');
+const rageMeter=el('rage-meter'),rageFill=el('rage-fill'),rageStageLabel=el('rage-stage');
 const battleOpponents=el('battle-opponents'),playerCombatState=el('player-combat-state');
 let frozenFrame=false;
 canvas.addEventListener('webglcontextrestored',()=>{frozenFrame=false});
-let savedCloudQuality=matchMedia('(pointer: coarse)').matches?'medium':'high';
+const touchPointer=matchMedia('(pointer: coarse)');
+let savedCloudQuality=touchPointer.matches?'medium':'high';
 try{savedCloudQuality=localStorage.getItem('cloud-quality')||savedCloudQuality}catch{}
 const selectedCloudQuality=new URLSearchParams(location.search).get('cloud')||savedCloudQuality;
 if(atmosphere.setQuality(selectedCloudQuality))cloudSelect.value=selectedCloudQuality;
@@ -99,7 +103,7 @@ let lastFightUI='';
 const duelHud=el('duel-hud');
 const dragonButton=el('dragon-form');
 const dragonCooldownLabel=el('dragon-cooldown');
-const comboHint=el('combo-hint'),heavyButton=el('heavy-strike');
+const comboHint=el('combo-hint'),heavyButton=el('heavy-strike'),lightButton=el('touch-strike');
 const formButtons=[
   {button:el('starfall'),key:'Q',normal:'踏云坠星',form:'九霄雷动',skill:'storm',timer:el('starfall-cooldown')},
   {button:el('great-sage'),key:'G',normal:'法天象地',form:'天眼·破界',skill:'judgment',timer:el('sage-cooldown')},
@@ -111,6 +115,8 @@ function showOpponent(){
   duelHud.hidden=!state;
   if(!state)return;
   const title=state.broken?'破势':state.enraged?'显圣真君':'杨戬';
+  const warning=el('duel-warning');
+  if(warning.textContent!==state.warning)warning.textContent=state.warning;
   if(el('duel-name').textContent!==title)el('duel-name').textContent=title;
   duelHud.classList.toggle('broken',state.broken);
   el('duel-life').style.transform='scaleX('+state.life+')';
@@ -131,7 +137,15 @@ function syncFightUI(force=false){
   const sageCooldown=groundFight.sageCooldown,sweepCooldown=groundFight.sweepCooldown;
   const form=active?groundFight.yangjianForm:null;
   const hud=active?groundFight.playerHud:null;
-  const key=[state,dragonCooldown,sageCooldown,sweepCooldown,form?.storm,form?.judgment,form?.riptide,hud?.health,hud?.combo,hud?.canHeavy,
+  const combo=actionControls.showComboHints&&hud?hud.combo
+    .filter(([shortcut])=>!touchPointer.matches||(shortcut!=='heavy'&&shortcut!=='block'))
+    .map(([shortcut,text])=>{
+      if(!shortcut)return text;
+      if(touchPointer.matches)return shortcut==='接'?`接 ${text}`:text;
+      return `${actionControls.label(shortcut)??shortcut} ${text}`;
+    }).join(' · '):'';
+  const stance=active&&groundFight.opponent?Math.ceil(groundFight.opponent.guard*100):null;
+  const key=[state,stance,dragonCooldown,sageCooldown,sweepCooldown,form?.storm,form?.judgment,form?.riptide,hud?.health,hud?.rage,combo,hud?.canHeavy,
     hud?.enemyName,hud?.enemiesLeft,hud?.action,groundReady,groundFailed,Boolean(bossLoading),bossFailed].join('|');
   if(!force&&lastFightUI===key)return;
   lastFightUI=key;
@@ -140,15 +154,21 @@ function syncFightUI(force=false){
   if(cloudOptions.parentElement!==qualitySlot)qualitySlot.append(cloudOptions);
   if(!active)battleSettings.open=false;
   if(hud){
+    rageMeter.dataset.stage=hud.stage;
+    lightButton.dataset.stage=hud.stage;
+    rageMeter.setAttribute('aria-valuenow',hud.rage);
+    rageMeter.setAttribute('aria-valuetext',hud.stage+' '+hud.rage+'%');
+    rageStageLabel.textContent=hud.stage;
+    rageFill.style.transform='scaleX('+hud.rage/100+')';
     playerHealthCount.textContent=`${hud.health} / ${hud.maxHealth}`;
     playerHealth.setAttribute('aria-valuenow',hud.health);
     playerHealth.setAttribute('aria-valuemax',hud.maxHealth);
     playerHealthFill.style.transform=`scaleX(${hud.health/hud.maxHealth})`;
-    battleOpponents.textContent=`${hud.enemyName} ${hud.enemiesLeft} / ${hud.enemyCount}`;
+    battleOpponents.textContent=stance!==null?'架势 '+stance+'%':`${hud.enemyName} ${hud.enemiesLeft} / ${hud.enemyCount}`;
     playerCombatState.hidden=!hud.action;
     playerCombatState.textContent=hud.action;
-    comboHint.hidden=!hud.combo;
-    comboHint.textContent=hud.combo;
+    comboHint.hidden=!combo;
+    comboHint.textContent=combo;
   }
   el('block').disabled=!!form;
   heavyButton.disabled=!hud?.canHeavy;
@@ -582,10 +602,18 @@ function attack(kind='light'){
 }
 const sprintHoldSeconds=1;
 const input={right:0,forward:0,sprint:false,held:0};
+const landscapeNotice=el('landscape-notice'),touchStick=el('touch-stick');
+function resetTouchStick(){
+  touchStick.style.removeProperty('--stick-x');
+  touchStick.style.removeProperty('--stick-y');
+}
 function clearControls(){
   keys.clear();drag=null;
   input.held=0;input.sprint=false;
+  resetTouchStick();
 }
+new MutationObserver(()=>{if(landscapeNotice.open)clearControls()})
+  .observe(landscapeNotice,{attributes:true,attributeFilter:['open']});
 function readGroundInput(elapsed=0){
   const right=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
   const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
@@ -607,12 +635,12 @@ function bindSkillButton(id,useSkill){
   const button=el(id);
   // Respond on press so a second touch works while the first steers the hero.
   button.onpointerdown=e=>{
-    if(e.button!==0)return;
+    if(e.button!==0||button.disabled)return;
     e.preventDefault();
     useSkill();
   };
   // Keyboard and assistive clicks have no preceding pointer press.
-  button.onclick=e=>{if(e.detail===0)useSkill()};
+  button.onclick=e=>{if(e.detail===0&&!button.disabled)useSkill()};
   button.oncontextmenu=e=>e.preventDefault();
 }
 bindSkillButton('block',()=>attack('block'));
@@ -622,6 +650,7 @@ bindSkillButton('great-sage',()=>attack('sage'));
 bindSkillButton('starfall',()=>attack('starfall'));
 bindSkillButton('heavy-strike',()=>attack('heavy'));
 bindSkillButton('dragon-form',()=>attack('dragon'));
+bindSkillButton('touch-strike',()=>attack());
 strikeButton.onclick=()=>attack();
 settingsToggle.addEventListener('click',()=>{if(!battleSettings.open)clearControls()});
 document.addEventListener('pointerdown',event=>{
@@ -630,6 +659,7 @@ document.addEventListener('pointerdown',event=>{
 canvas.addEventListener('contextmenu',e=>{if(mode==='encounter'&&groundFight.phase==='active')e.preventDefault()});
 onkeydown=e=>{
   if(battleSettings.open){
+    if(actionControls.capture(e))return;
     if(e.key==='Escape'){
       e.preventDefault();battleSettings.open=false;settingsToggle.focus();
     }
@@ -641,22 +671,26 @@ onkeydown=e=>{
     if(k==='escape')finishBossEntrance();
     return;
   }
-  if(k===' '&&mode==='encounter'&&groundFight.phase==='active'){
-    if(e.target instanceof HTMLButtonElement&&e.target.closest('#skill-buttons'))return;
-    e.preventDefault();
-    if(!e.repeat)dodge();
-    return;
+  if(mode==='encounter'&&groundFight.phase==='active'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing){
+    const action=actionControls.actionFor(k);
+    if(action){
+      if(k===' '&&e.target instanceof HTMLButtonElement&&e.target.closest('#skill-buttons,#touch-actions'))return;
+      e.preventDefault();
+      if(!e.repeat){
+        if(action==='evade')dodge();
+        else attack(action);
+      }
+      return;
+    }
   }
   if(k==='h'&&mode==='encounter'&&groundFight.phase==='active'){
     if(!e.repeat)groundFight.cleanView=document.body.classList.toggle('clean-view');
     return;
   }
-  if(k==='l'&&mode==='encounter'&&groundFight.phase==='active'){if(!e.repeat)attack('block');return;}
   if(k==='r'&&mode==='encounter'){if(!e.repeat)attack('ultimate');return;}
   if(k==='g'&&mode==='encounter'){if(!e.repeat)attack('sage');return;}
   if(k==='q'&&mode==='encounter'){if(!e.repeat)attack('starfall');return;}
   if(k==='f'&&mode==='encounter'){if(!e.repeat)attack('dragon');return;}
-  if(k==='k'&&mode==='encounter'&&groundFight.phase==='active'){if(!e.repeat)attack('heavy');return;}
   if(k==='j'){
     if(!e.repeat)attack();
     return;
@@ -682,6 +716,11 @@ canvas.onpointermove=e=>{
   if(mode==='encounter'){
     const moving=Math.hypot(dx,dy)>6;
     drag.wx=moving?dx/52:0;drag.wf=moving?-dy/52:0;
+    if(e.pointerType==='touch'){
+      const scale=moving?Math.min(1,23/Math.hypot(dx,dy)):0;
+      touchStick.style.setProperty('--stick-x',dx*scale+'px');
+      touchStick.style.setProperty('--stick-y',dy*scale+'px');
+    }
     readGroundInput();
     return;
   }
@@ -697,6 +736,7 @@ canvas.onpointerup=e=>{
 function endDrag(e){
   if(drag?.id!==e.pointerId)return;
   drag=null;
+  resetTouchStick();
   if(mode==='encounter')readGroundInput();
 }
 canvas.onpointercancel=canvas.onlostpointercapture=endDrag;
@@ -771,7 +811,7 @@ function frame(now){
   // flight, hits and input response. Bound accumulated work after a stall,
   // keep the old maximum physics step and submit just one GPU frame.
   const frozen=mode==='paused'||mode==='over';
-  if(!document.hidden&&!(frozen&&frozenFrame)){
+  if(!document.hidden&&!landscapeNotice.open&&!(frozen&&frozenFrame)){
     frozenFrame=frozen;
     // Time the hold once per real frame, even when physics needs substeps.
     if(mode==='encounter')readGroundInput(elapsed);
@@ -918,19 +958,29 @@ if(!intro&&!walking){
   }
   // Keep world-space controls stable through crossovers. Fit both heads
   // and the ground contact instead of pivoting through the player's back.
+  const eclipseTime=groundFight.eclipseTime;
+  const eclipseView=T.MathUtils.smoothstep(eclipseTime,0,.94)*(1-T.MathUtils.smoothstep(eclipseTime,4.56,5.51));
+  const eclipseDive=eclipseView*T.MathUtils.smoothstep(eclipseTime,2.22,3.27);
   const axeRise=groundFight.axeRiseFraming,axeImpact=groundFight.axeImpactFraming;
   if(boss){
     const h=hero.position,lift=groundFight.bossLift;
     const across=Math.abs(boss.x-h.x),depth=Math.abs(boss.z-h.z);
     const back=Math.max(0,across/(Math.max(.45,camera.aspect)*.65)-5,depth*.54-2.3);
     const close=groundFight.attackCloseup;
-    const side=3.15-.85*close+6.25*groundFight.axeFraming+6.15*axeRise;
-    const zOffset=depth*.5+6.15+back+lift*.75-.78*close-1.25*groundFight.axeFraming-2.55*axeRise;
+    // Open a side view when the two silhouettes line up during the jump.
+    // Leave lateral exchanges, distant targets and narrow screens alone.
+    const reveal=groundFight.rageFraming*(1-T.MathUtils.smoothstep(across,.1,1.6))*
+      (1-T.MathUtils.smoothstep(depth,2.6,4.1))*T.MathUtils.smoothstep(camera.aspect,.6,1.25);
+    const side=3.15-.85*close+6.25*groundFight.axeFraming+6.15*axeRise+2.67*reveal;
+    const zOffset=depth*.5+6.15+back+lift*.75-.78*close-1.25*groundFight.axeFraming-2.55*axeRise-1.58*reveal;
     const overlap=Math.abs((boss.x-h.x)*zOffset-(boss.z-h.z)*side)/Math.hypot(side,zOffset);
     const raise=1-T.MathUtils.smoothstep(overlap,.12,1.32);
     chasePosition.set((h.x+boss.x)*.5+side,
       h.y+T.MathUtils.lerp(3.35+.72*lift+.31*back+.16*depth+2.3*raise,1.42,groundFight.axeFraming)+groundFight.bossShake+axeImpact*3.55,
       (h.z+boss.z)*.5+zOffset+axeImpact*2.65);
+    chasePosition.x+=eclipseView*1.18;
+    chasePosition.y+=eclipseDive*5.95-.56*reveal;
+    chasePosition.z+=eclipseView*(2.42+Math.max(0,1/camera.aspect-1)*3);
   }
   groundFight.frameClinch(chasePosition,camera.aspect);
   const starLift=groundFight.starLift;
@@ -952,7 +1002,7 @@ if(!intro&&!walking){
   chasePosition.z+=starLift*.91;
   const cameraBlend=cut?1:dueling?1-Math.exp(-(8.6+10*dragonFraming+8*groundFight.axeFraming)*dt):blend;
   camera.position.lerp(chasePosition,cameraBlend);
-  const lens=dueling?46+20*groundFight.axeFraming-12*axeRise+9*axeImpact+10*groundFight.judgmentFraming+11*overhead+5*groundFight.formationFraming+groundFight.burst*sweepingStrike.fov
+  const lens=dueling?46+12*eclipseView+20*groundFight.axeFraming-12*axeRise+9*axeImpact+10*groundFight.judgmentFraming+11*overhead+5*groundFight.formationFraming+groundFight.burst*sweepingStrike.fov
     -3.8*groundFight.contactZoom*(1-dragonFraming)+4*dragonFraming+(counterShot&&wave.w<.185?wave.w*48:0):55;
   const fov=cut?lens:T.MathUtils.damp(camera.fov,lens,15,dt);
   if(Math.abs(fov-camera.fov)>.0001){camera.fov=fov;camera.updateProjectionMatrix()}
@@ -972,7 +1022,7 @@ if(!intro&&!walking){
     if(boss){
       chaseLook.set((hero.position.x+boss.x)*.5,hero.position.y+1.28+.57*groundFight.bossLift+2.57*groundFight.axeFraming+.54*groundFight.judgmentFraming,
         (hero.position.z+boss.z)*.5);
-      chaseLook.y-=.76*axeImpact;
+      chaseLook.y+=.43*eclipseView-1.65*eclipseDive-.76*axeImpact;
       chaseLook.x=T.MathUtils.lerp(chaseLook.x,boss.x,.55*axeRise);
       chaseLook.z=T.MathUtils.lerp(chaseLook.z,boss.z,.55*axeRise);
       chaseLook.y+=.72*axeRise;

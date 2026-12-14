@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {fitSoldierHands} from './gate-hand-grip.js?v=yangjian-combat';
 import {makeYangjianArms,yangjianMoves,airborneHeight,flightAt,sourcePhase,poseKick,poseTempest,poseChain,transferWeight,yangjianSize} from './yangjian-moves.js?v=clinch1';
-import {bakeYangjianLocomotion,makeYangjianFloor,duelStrides} from './yangjian-locomotion.js?v=footwork2';
+import {bakeYangjianLocomotion,makeYangjianFloor,duelStrides} from './yangjian-locomotion.js?v=eclipse';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
 import {bakeGuardLocomotion,guardStride} from './gate-guard-walk.js?v=grip-sculpt';
 import {makeSpearGripSolver,setSpearGuide,spearGuideTracks,spearReady} from './gate-spear-grip.js?v=grip-sculpt';

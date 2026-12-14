@@ -1,6 +1,6 @@
 import {duelArena} from './gate-arena.js';
 import {yangjianSize} from './yangjian-moves.js?v=clinch1';
-import {createBossMotion,cloneSkinnedFighter} from './gate-enemy-motion.js?v=clinch1';
+import {createBossMotion,cloneSkinnedFighter} from './gate-enemy-motion.js?v=eclipse';
 import {makeYangjianWalkSource} from './yangjian-locomotion.js?v=footwork2';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';

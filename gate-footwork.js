@@ -111,8 +111,12 @@ export function makeFootPlants(rig){
       support(1,t,pivot-.19,pivot-.11,pivot+.32,pivot+.45);
       support(0,t,pivot-.085,pivot-.01,pivot+.092,pivot+.184);
     },
-    solveCombo(t){
+    solveCombo(t,plants){
       savePose();
+      if(plants){
+        for(const [foot,start,down,up,end] of plants)support(foot,t,start,down,up,end);
+        return;
+      }
       support(1,t,.10,.19,.25,.37);
       support(0,t,.33,.42,.69,.83);
       support(1,t,.79,.92,1.11,1.24);

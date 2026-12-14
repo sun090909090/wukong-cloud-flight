@@ -3,7 +3,7 @@
 import {duelArena} from './gate-arena.js';
 
 export const sealDuration=1.45;
-export const duel={life:108,guard:100,breakTime:2.4,breakBonus:1.5};
+export const duel={life:144,guard:115,breakTime:2.4,breakBonus:1.5};
 const spells=new Set(['storm','tiger','tempest','bow','seal','hound','swords','vault','axe','twinstorm','judgment']);
 const spellCooldowns={seal:19,judgment:22,twinstorm:24,storm:14};
 const movingSpells=new Set(['tiger','vault','tempest','axe','twinstorm']);

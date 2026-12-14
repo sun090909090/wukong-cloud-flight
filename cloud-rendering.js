@@ -781,6 +781,7 @@ const compositeFragment=`
   uniform sampler2D slashMask,bossMask;
   uniform float travel,stormScene,gateLight;
   uniform bool openingClouds;
+  uniform float eclipseShade;
   uniform float duel,slashBloom,slashPresent,bossBloom,bossPresent;
   ${depthGLSL}
   ${openingCloudColorGLSL}
@@ -865,6 +866,13 @@ const compositeFragment=`
       clouds.rgb=shaded*clouds.a;
     }
     vec3 result=background*(1.-clouds.a)+clouds.rgb;
+    if(eclipseShade>0.){
+      float mistOrSky=max(clouds.a,smoothstep(19.,34.,surface));
+      float dusk=mix(.44,.975,mistOrSky);
+      float light=dot(result,vec3(.213,.715,.072));
+      vec3 night=light*vec3(.028,.158,.185)+vec3(.0015,.009,.013);
+      result=mix(result,night,eclipseShade*dusk);
+    }
     if(slashPresent>.5){
       // The cloud pass marches to opaque depth. Restore the local trail where
       // it is in front of those distant clouds, without covering opaque actors.
@@ -905,6 +913,7 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
   const bufferSize=new T.Vector2();
   let emissionTarget,bossTarget;
   const slashEmission={value:null},slashBloom={value:0},slashPresent={value:0},slashTexel={value:new T.Vector2()};
+  const eclipseShade={value:0};
   const bossEmission={value:null},bossBloom={value:0},bossPresent={value:0};
   const common={
     duel:{value:0},gateLight:{value:0},
@@ -1016,7 +1025,7 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
   const compositeMaterial=new T.ShaderMaterial({
     uniforms:{...common,slashMask:{value:slashTiles.texture},bossMask:{value:bossTiles.texture},
       stormScene:{value:terrain?1:0},openingClouds:{value:false},sceneMap:{value:beauty.texture},cloudMap:{value:clouds.texture},
-      slashEmission,slashBloom,slashPresent,slashTexel,bossEmission,bossBloom,bossPresent},
+      slashEmission,slashBloom,slashPresent,slashTexel,bossEmission,bossBloom,bossPresent,eclipseShade},
     vertexShader:screenVertex,fragmentShader:compositeFragment,depthTest:false,depthWrite:false
   });
   const film=terrain?createGateFilm(renderer,screenVertex,depth,common,type):null;
@@ -1172,6 +1181,7 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
       emissionTarget=renderEmission(slash,camera,emissionTarget);
       slashEmission.value=emissionTarget.texture;slashBloom.value=slash.tune.bloom;
     }
+    eclipseShade.value=boss?.eclipse?.shade??0;
     bossPresent.value=boss?.visible?1:0;
     if(bossPresent.value){
       bossTarget=renderEmission(boss,camera,bossTarget);

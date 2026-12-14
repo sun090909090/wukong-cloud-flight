@@ -1,3 +1,5 @@
+import {createEclipse} from './yangjian-eclipse.js?v=mobile-1';
+import {createArray} from './yangjian-array.js?v=celestial-seals';
 import * as T from 'three';
 import {createStormField} from './yangjian-storm-field.js?v=storm-wake';
 import {createThunder,discharge} from './yangjian-thunder.js?v=gold-seal';
@@ -27,7 +29,7 @@ const emission=`
   }
 `;
 
-export function createYangjianEffects(scene,reflection,{emissionLayer}={}){
+export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={}){
   const spirits=createSpirits(scene,reflection);
   const trail=createStaffSlash(scene,{cool:true});
   emissionLayer?.add(trail.emissionScene);
@@ -35,6 +37,8 @@ export function createYangjianEffects(scene,reflection,{emissionLayer}={}){
   const opaqueDepth={value:null},targetSize={value:new T.Vector2()};
   const depthUniforms={opaqueDepth,targetSize};
   let sharedDepth;
+  const eclipse=floor===undefined?null:createEclipse(trail.emissionScene,depthUniforms,emission);
+  const array=floor===undefined?null:createArray(trail.emissionScene,floor,depthUniforms,emission);
   const thunder=createThunder(trail.emissionScene,depthUniforms,emission);
   const light=new T.PointLight(0x81ccff,0,6.5,2);
   const field=createStormField(trail.emissionScene,depthUniforms,emission,light);
@@ -173,10 +177,10 @@ export function createYangjianEffects(scene,reflection,{emissionLayer}={}){
         }
       }
     },
-    field,prepareTiger:spirits.prepareTiger,
+    eclipse,array,field,prepareTiger:spirits.prepareTiger,
     emissionScene:trail.emissionScene,
     tune:trail.tune,
-    get visible(){return judgment.root.visible||field.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)||sharedDepth?.visible},
+    get visible(){return eclipse?.active||array?.visible||judgment.root.visible||field.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)||sharedDepth?.visible},
     shareDepth(effect){sharedDepth=effect},
     trackDepth(depth,w,h){
       trail.trackDepth(depth,w,h);
@@ -266,6 +270,7 @@ export function createYangjianEffects(scene,reflection,{emissionLayer}={}){
       }else warning.scale.setScalar(move.range);
     },
     conceal(){
+      eclipse?.reset();
       trail.tune.lifetime=lifetime;trail.tune.core=core;
       for(const ghost of echoes)ghost.visible=false;
       judgment.root.visible=cue.visible=false;thunder.hide();spirits.hide()

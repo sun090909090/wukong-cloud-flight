@@ -1,3 +1,4 @@
+import {eclipse} from './yangjian-eclipse.js';
 import * as T from 'three';
 import {chain,orient,solve} from './combat/limb-ik.js';
 import {gateWalkStride,runningPosture,gateRunStride} from './gate-walk.js';
@@ -272,6 +273,22 @@ export function bakeYangjianLocomotion(model,bones,names,idle,walking,pose,groun
     bones.get('Neck').rotateX(.18*fall);
     legs[1].top.rotateX(.2*fall);
   });
+  const eclipseCast=gesture('eclipse',eclipse.duration,t=>{
+    const hover=ease(t,.18,1.02)*(1-ease(t,eclipse.ringHit,4.97));
+    const gather=ease(t,.1,1.24)*(1-ease(t,eclipse.coreHit-.22,eclipse.coreHit));
+    const release=ease(t,2.28,2.52)*(1-ease(t,2.86,3.54));
+    const thunder=ease(t,3.01,4.02)*(1-ease(t,4.08,4.31));
+    const land=ease(t,4.75,4.98)*(1-ease(t,5.01,eclipse.duration));
+    crouch(.47*land+.27*ease(t,0,.16)*(1-ease(t,.16,.42)));
+    legs[0].top.rotateX(-.68*hover);
+    legs[0].mid.rotateX(.88*hover);
+    legs[1].end.rotateX(.27*hover);
+    hips.rotateY(.36*gather-.33*release);
+    bones.get('Spine').rotateX(-.19*gather+.30*release+.41*land);
+    bones.get('Neck').rotateX(.32*hover);
+    freeArm.set(.14*gather+.30*thunder,.86*gather+.43*release+.73*thunder,
+      .23*gather+.52*release+.19*thunder);
+  });
   const awaken=gesture('awaken',1.8,t=>{
     const launch=ease(t,0,.15)*(1-ease(t,.15,.31));
     const rise=ease(t,.15,.38)*(1-ease(t,.47,.65));
@@ -357,7 +374,7 @@ export function bakeYangjianLocomotion(model,bones,names,idle,walking,pose,groun
   hips.position.copy(rest);
   for(const {bone,rest} of bind)bone.quaternion.copy(rest);
   model.updateMatrixWorld(true);
-  return {idle:standing,walk,run,strafeR,strafeL,retreat,slipR,slipL,brake,broken,awaken,sweepHit,compose,...gestures};
+  return {idle:standing,walk,run,strafeR,strafeL,retreat,slipR,slipL,brake,broken,awaken,eclipse:eclipseCast,sweepHit,compose,...gestures};
 }
 
 // Ground contacts in attack time: plant, release, support side, free foot lift.

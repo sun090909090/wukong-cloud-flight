@@ -1,13 +1,14 @@
 import {gild} from './gate-sage-gold.js';
 import {sageHands} from './gate-sage-hands.js';
 import {sweepingStrike as strike,strikeTime} from './sweeping-strike.js?v=skill-links';
-import {steps,gateMoves,makeFootPlants} from './gate-footwork.js?v=clinch1';
+import {steps,gateMoves,makeFootPlants} from './gate-footwork.js?v=rage-motion';
 // The flight pose edits its geometry and skeleton in place. Give the arena clips
 // independent bones and writable geometry, while sharing the decoded image maps.
 import * as T from 'three';
 import {loadRig} from './combat/rig.js?v=continuous-cape';
 import {starfall,starMoves,greatSage,makeVaultRoll,createStarFallMotion} from './gate-starfall.js?v=skill-links';
-import {gateCombo,bakeGateCombo} from './gate-combo.js';
+import {gateCombo,bakeGateCombo} from './gate-combo.js?v=rage';
+import {rageMoves,bakeRageFlight} from './wukong-rage.js?v=rage-motion';
 import {gateGait,runningPosture,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
 import {exchangeMoves} from './gate-exchanges.js?v=clinch1';
 import {evasions,guardStance,rollPivot,finishFootwork} from './wukong-footwork.js';
@@ -56,7 +57,7 @@ export const afternoonRig={daytimeCape:true,...rearCarryCombo,afternoonCombo:bak
 function softenClip(clip){
   const count=Math.ceil(clip.duration*(clip.name==='StarFall'?240:120));
   const times=Float32Array.from({length:count+1},(_,i)=>i*clip.duration/count);
-  const spread=clip.name==='Attack1'?2.5:2.9;
+  const spread=clip.name==='Attack1'?2.8:2.9;
   const radius=Math.ceil(2.5*spread);
   const weights=Float32Array.from({length:radius*2+1},(_,i)=>Math.exp(-.5*((i-radius)/spread)**2));
   const v=new T.Vector3(),q=new T.Quaternion(),ref=new T.Quaternion(),tap=new T.Quaternion();
@@ -124,7 +125,7 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     Walk:assets[0].animations.find(clip=>clip.name==='Walking'),
     Run:runningPosture(running,0),RunLeft:runningPosture(running,1),RunRight:runningPosture(running,-1)
   };
-  const moves={...gateCombatMoves,Guard:guardStance,
+  const moves={...gateCombatMoves,...rageMoves,Guard:guardStance,
     Walk:gateGait(guardIdle,locomotion.Walk,false),
     Run:gateGait(guardIdle,locomotion.Run,true),
     RunLeft:gateGait(guardIdle,locomotion.RunLeft,true,1),
@@ -137,8 +138,9 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
   // to the breathing guard for the live mixer.
   finishFootwork(clips);
   clips.Idle=clips.Guard;
-  const specials=[...Object.keys(evasions),...Object.keys(starMoves),...Object.keys(exchangeMoves),'Attack1','HeavyAttack','SweepingStrike'];
+  const specials=[...Object.keys(evasions),...Object.keys(starMoves),...Object.keys(exchangeMoves),...Object.keys(rageMoves),'Attack1','HeavyAttack','SweepingStrike'];
   for(const name of ['Idle',...specials])softenClip(clips[name]);
+  for(const name of ['RisingSweep','SkyBreaker'])bakeRageFlight(clips[name],rig);
   model.position.copy(source.position);model.scale.copy(source.scale);model.quaternion.copy(source.quaternion);
   model.name='南天门悟空';model.visible=false;hero.add(model);
   const actions={},gaits=Object.keys(locomotion);
@@ -202,7 +204,8 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     model.position.add(hero.worldToLocal(correction.copy(planted)).sub(ankle).setY(0));
     correction.copy(model.position);
   }
-  const layers=Object.entries(actions).map(([key,action])=>({key,action,from:0}));
+  const layers=Object.values(actions).map(action=>({action,from:0}));
+  const repeats={};
   let id='Idle',clock=0,blendAge=0,blendDuration=0;
   function play(next,travel=0,yaw=0){
     if(id==='Roll')pivot(0);
@@ -210,8 +213,20 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     if(id==='StarFall'||next==='StarFall')starMotion.reset();
     if(next==='SweepingStrike'){support=null;correction.copy(sweepHome)}
     if(next==='Clinch')recoil.reset();
-    if(next==='Clinch'||next==='Attack1'||moves[next].advance)feet.startCombo();
+    if(next==='Clinch'||next==='Attack1'||moves[next].basicCombo||moves[next].advance)feet.startCombo();
     if(next==='HeavyAttack')feet.plant(next,travel,yaw);
+    // A buffered repeat can start while the previous clip is recovering.
+    // Give it a second mixer clock, sharing the baked tracks, so resetting
+    // the new entry never snaps the outgoing pose back to frame zero.
+    if(next===id&&moves[next].basicCombo){
+      if(!repeats[next]){
+        const clip=clips[next];
+        const repeat=mixer.clipAction(new T.AnimationClip(next,clip.duration,clip.tracks));
+        repeat.setLoop(T.LoopOnce,1);repeat.clampWhenFinished=true;
+        repeats[next]=repeat;layers.push({action:repeat,from:0});
+      }
+      [actions[next],repeats[next]]=[repeats[next],actions[next]];
+    }
     // A quick run-to-walk-to-strike must continue the current mixture.
     // Starting another two-way fade can pop a nearly faded layer to 100%.
     for(const layer of layers){
@@ -220,7 +235,7 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     }
     blendAge=0;
     const quick=moves[next].blocking||moves[next].reaction||evasions[next];
-    blendDuration=quick ? .065 : moves[next].loop ? .17 : next==='SweepingStrike' ? .085 : next==='StarFall' ? .058 : .115;
+    blendDuration=quick ? .065 : moves[next].loop ? .17 : next==='SweepingStrike' ? .085 : next==='StarFall' ? .058 : rageMoves[next] ? .078 : .115;
     id=next;
     actions[next].reset().play();
     if(next==='GreatSage'){
@@ -238,14 +253,14 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
       if(weight===1)actions.Idle.stop();
     }
     if(blendAge>=blendDuration)return;
-    const target=casting?'Idle':id;
+    const target=actions[casting?'Idle':id];
     blendAge=Math.min(blendDuration,blendAge+dt);
     const mix=T.MathUtils.smoothstep(blendAge,0,blendDuration);
-    for(const {key,action,from} of layers){
-      if(casting&&key===id)continue;
-      if(key!==target&&!action.isScheduled())continue;
-      action.setEffectiveWeight(T.MathUtils.lerp(from,key===target?1:0,mix));
-      if(mix===1&&key!==target)action.stop();
+    for(const {action,from} of layers){
+      if(casting&&action===actions[id])continue;
+      if(action!==target&&!action.isScheduled())continue;
+      action.setEffectiveWeight(T.MathUtils.lerp(from,action===target?1:0,mix));
+      if(mix===1&&action!==target)action.stop();
     }
   }
   return {rig,play,
@@ -303,7 +318,8 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
         model.scale.copy(normalScale).multiplyScalar(greatSage.size(t));
       }
       if(runWeight>0)feet.solveRun(walk.phase,runWeight,gateRunStride);
-      if(moves[id].advance)feet.solveRise(actions[id].time,moves[id].pivot);
+      if(moves[id].plants)feet.solveCombo(actions[id].time,moves[id].plants);
+      else if(moves[id].advance)feet.solveRise(actions[id].time,moves[id].pivot);
       if(id==='Roll')pivot(actions.Roll.time);
       if(id==='SweepingStrike')followSweepFoot(actions[id].time);
       if(id==='Attack1')feet.solveCombo(actions[id].time);
