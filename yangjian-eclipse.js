@@ -38,7 +38,7 @@ export function createEclipse(scene,layer,depth,emission){
     ${emission}
     const float tau=6.2831853;
     const vec3 gold=vec3(1.,.43,.068), ivory=vec3(1.,.86,.46);
-    const vec3 tide=vec3(.006,.30,.42), cyan=vec3(.32,.60,1.);
+    const vec3 cyan=vec3(.32,.60,1.);
     float glow(float d,float w){return exp(-abs(d)/max(.0001,w));}
     float strand(float d,float w){return glow(d,max(w,.54*fwidth(d)));}
     float tick(float x){return abs(fract(x+.5)-.5);}
@@ -85,7 +85,7 @@ export function createEclipse(scene,layer,depth,emission){
       float blades=glow(spoke,.019)*glow(r-.64,.077);
       float winds=abs(r-.405-.045*sin(tau*6.*turn));
       vec3 color=gold*(.68*corona+1.35*blades)+ivory*halo;
-      color+=tide*(glow(winds,.028)+.6*glow(r-.5,.13));
+      color+=gold*(.46*glow(winds,.028)+.19*glow(r-.5,.13));
       // A pair of arched lids opens around a radially striated iris.
       vec2 q=p*vec2(1.,1./max(.035,openEye));
       float lid=abs(q.y)-.184+.575*q.x*q.x;
