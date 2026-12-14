@@ -1,6 +1,7 @@
 // Gate-local coordinates put Wukong's landing at z=0 and the guardians down -Z.
 // Return extinction and depth below the soft top; the same field casts shadows.
 export const gateCloudGLSL=`
+  uniform vec4 duelSky,duelAir;
   uniform sampler3D billowMap;
   uniform bool billowsReady;
 
@@ -8,8 +9,14 @@ export const gateCloudGLSL=`
   // profile and two density-weighted lighting integrals, not a height map.
   vec3 stormDeck(vec3 p, float rayDist, float interval, float lift, float roll){
     vec3 q=p-vec3(.26,0.,.061)*wind;
+    // Integrate advection over time so phase transitions never jump the cloud atlas.
+    float outer=smoothstep(4.,13.,rayDist);
+    q.xz-=duelAir.z*vec2(.67,.21);
     vec2 swell=texture(densityMap,q*vec3(.017,.027,.02)).rg-.52;
     vec2 curl=texture(densityMap,q*.083+vec3(.17,.4-wind*.015,.23)+swell.x*.14).rg-.5;
+    float squall=duelSky.w*outer;
+    lift+=squall*(.44+1.1*curl.y+.65*swell.x);
+    roll=max(roll,squall*.78);
     float flank=smoothstep(5.,12.,abs(p.x));
     float lip=smoothstep(5.,16.,-p.z);
     float depth=16.79+1.49*swell.x+.42*swell.y+.39*curl.x+.18*curl.y

@@ -62,6 +62,7 @@ export function createOpening(scene,camera,canvas,reflection,renderer) {
   const route=new T.Group();
   scene.add(route);
   const {gate,fade:fadeGate}=createHeavenGate();
+  const gateOrigin=gate.position.clone();
   const stormFog=new T.Color(0x768492), closeFog=new T.Color(0x485a73);
   const guardians=new T.Group();
   route.add(guardians,gate);
@@ -480,7 +481,7 @@ export function createOpening(scene,camera,canvas,reflection,renderer) {
       if(head||chest)joints.push({bone:b,rest:b.rotation.clone(),head});
     });
   }
-  function update(time,distance,intro,trackGaze=true){
+  function update(time,distance,intro,trackGaze=true,weather=null){
     silkTime.value=time;
     const approach=confrontation(distance);
     const flight=highFlight(distance);
@@ -493,10 +494,31 @@ export function createOpening(scene,camera,canvas,reflection,renderer) {
       guardianDistance=distance;
       positionGuardians(T.MathUtils.smoothstep(distance,26,73),distance);
     }
-    fadeGate(T.MathUtils.smoothstep(distance,36,65)*(1-approach));
+    const sky=weather?.sky,air=weather?.air;
+    // In the duel the guardians occupy the far skyline. Place the arch on
+    // the bank in front of them, with its foot below the drifting mist.
+    const reveal=sky?sky.w*(.44+.25*Math.sin(.91*time)+.35*air.y):0;
+    gate.renderOrder=reveal>.005?2:0;
+    if(reveal>.005){
+      gate.position.set(13,18,-118);
+      gate.scale.setScalar(.31);
+    }else{
+      gate.position.copy(gateOrigin);
+      gate.scale.setScalar(1);
+    }
+    fadeGate(Math.max(reveal,T.MathUtils.smoothstep(distance,36,65)*(1-approach)));
+    // Stop the volume march at the returning arch. Otherwise the distant
+    // bank behind the translucent stone is composited over the whole gate.
+    if(reveal>.15){
+      for(const piece of gate.children)if(piece.material.blending===T.NormalBlending)piece.material.depthWrite=true;
+    }
     scene.fog.color.copy(stormFog).lerp(closeFog,approach);
     scene.fog.density=T.MathUtils.lerp(.00265,.0020,approach);
     rimLight.intensity=T.MathUtils.lerp(3.05,4.32,approach);
+    if(sky&&sky.x+sky.y>.001){
+      rimLight.intensity*=1-.20*sky.y-.26*sky.z+.57*air.x;
+      rimLight.color.setRGB(1-.62*sky.z+.62*air.x,.527+.18*sky.z,.188+.81*sky.z-.77*air.x);
+    }else rimLight.color.setHex(0xffc078);
     for(const material of guardianMaterials)material.envMapIntensity=T.MathUtils.lerp(1.12,1.03,approach);
     army.update(time,distance);
     army.group.position.y=-40*flight;

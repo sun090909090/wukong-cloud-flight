@@ -5,21 +5,22 @@ import {makeSkyPose} from './flight-pose.js?v=comet';
 import {mistLobe} from './storm-mist.js?v=fall';
 import {sweepingStrike} from './sweeping-strike.js?v=skill-links';
 import {gateWalkSpeed,gateWalkStride,gateRunSpeed,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
-import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=light-chain';
-import {createGateSkirmish,maxRage,skillRageCost,sageName} from './gate-skirmish.js?v=half-health-aim';
+import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=character-surfaces';
+import {createGateSkirmish,maxRage,skillRageCost,sageName} from './gate-skirmish.js?v=sage-volume';
 import {createBattleControls} from './battle-controls.js?v=mobile-1';
 import {makeArrivalWalk,makeWalkPose} from './arrival-walk.js?v=arena';
-import {bendCape as applyCapeBend} from './cape-bend.js?v=rise';
-import {createCloudRenderer} from './cloud-rendering.js?v=storm-god';
+import {bendCape as applyCapeBend} from './cape-bend.js?v=character-surfaces';
+import {createDuelWeather} from './duel-weather.js';
+import {createCloudRenderer} from './cloud-rendering.js?v=sage-volume';
 import * as T from 'three';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
-import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js?v=rise';
+import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js?v=character-surfaces';
 import { attachIdleHand } from './grip-fit.js';
-import { createOpening } from './opening.js?v=guardian-fill';
+import { createOpening } from './opening.js?v=duel-weather';
 import { OBJLoader } from './vendor/addons/loaders/OBJLoader.js';
 import { createFlightCombat } from './flight-combat.js?v=fall';
 import { ascent,confrontation,encounterDistance } from './heaven-gate.js';
-import {createYangjianEntrance} from './yangjian-entrance.js?v=dragon-only';
+import {createYangjianEntrance} from './yangjian-entrance.js?v=character-surfaces';
 const el=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})}catch(error){el('message').textContent='当前浏览器无法启动 WebGL，请开启硬件加速后重新打开。';el('start').hidden=true;throw error}
@@ -58,7 +59,8 @@ const bodyCenter=new T.Vector3(),staffTip=new T.Vector3(),staffHeel=new T.Vector
 const feetWorld=new T.Vector3();
 const opening=createOpening(scene,camera,canvas,reflection,renderer);
 const yangjian=createYangjianEntrance(scene,renderer,stormReflection,el('yangjian-name'));
-const atmosphere=createCloudRenderer(renderer,{terrain:true,middle:false});
+const weather=createDuelWeather();
+const atmosphere=createCloudRenderer(renderer,{terrain:true,middle:false,weather});
 const cloudSelect=el('cloud-quality'),cloudOptions=el('cloud-options');
 const battleSettings=el('battle-settings'),settingsToggle=el('settings-toggle');
 const actionControls=createBattleControls(battleSettings);
@@ -81,7 +83,7 @@ cloudSelect.addEventListener('change',()=>{
 const staff = group(scene);
 let capeCloth, updateFlightPose,updateWalkPose;
 const walk=makeArrivalWalk();
-const groundFight=createGateSkirmish(scene,stormReflection,signal,atmosphere.densityMap,renderer.extensions.has('WEBGL_compressed_texture_etc'));
+const groundFight=createGateSkirmish(scene,stormReflection,signal,atmosphere.densityMap,renderer.extensions.has('WEBGL_compressed_texture_etc'),renderer);
 const descent=createDescent(scene,stormReflection,groundFight.sweepEffect,camera);
 const muster=el('muster'),hurtVignette=el('hurt-vignette');
 let prepareGroundFighter,fighterLoading,groundLoading,groundReady=false,groundFailed=false;
@@ -823,6 +825,7 @@ function frame(now){
 }
 function stepFrame(dt,draw){
 if(mode==='yangjian'||mode==='battle'){
+  weather.reset();
   windTime+=dt;
   if(mode==='yangjian'&&yangjian.update(dt,camera))finishBossEntrance();
   if(draw){
@@ -893,6 +896,20 @@ if(mode==='play'){
   else if(broken)signal(broken===1?'击碎飞石！':'击碎飞石 ×'+broken);
   else if(warning)signal('飞石靠近 · 准备挥棍');
 }
+if(walking||mode==='play'||intro){
+  const life=groundFight.opponent?.life;
+  if(groundFight.phase!=='boss-lost')weather.update(dt,groundFight.phase==='won'?0:life??null);
+  else weather.air.y=0;
+}
+const sky=weather.sky,air=weather.air;
+sunLight.intensity*=1+.33*sky.x-.38*sky.y-.34*sky.z+.56*air.x;
+sunLight.color.r+=.36*sky.x;
+sunLight.color.b-=.44*sky.x;
+skylight.intensity*=1-.15*sky.y-.30*sky.z-.14*sky.w+.74*air.y;
+faceLight.intensity*=1-.15*sky.y-.12*sky.z+1.18*air.y;
+faceLight.color.setHex(0xf6d3a3);
+faceLight.color.r*=1-.47*sky.z+.42*air.x;
+faceLight.color.b+=.59*sky.z-.54*air.x;
 if(!intro)hud();
 if(intro||mode==='play'||mode==='encounter')windTime+=dt;
 if(capeCloth){
@@ -1042,8 +1059,8 @@ if(!intro&&!walking){
 }
 comet(camera,hero,launch,dist);
 if(!draw&&!(mode==='play'&&afterLanding>=arrivalHold))return;
-opening.update(windTime,dist,intro);
-descent.backdrop(windTime,dist,!!groundFight.bossEffect);
+opening.update(windTime,dist,intro,true,weather);
+descent.backdrop(windTime+.61*air.z,dist,!!groundFight.bossEffect);
 if(mode==='play'&&afterLanding>=arrivalHold){
   groundFight.sweepEffect.reset();descent.reset();reachGate();
 }

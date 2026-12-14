@@ -1,3 +1,4 @@
+import {finishYangjian} from './lookdev.js?v=character-surfaces';
 import {duelArena} from './gate-arena.js';
 import {yangjianSize} from './yangjian-moves.js?v=clinch1';
 import {createBossMotion} from './gate-enemy-motion.js?v=storm-god';
@@ -431,6 +432,7 @@ function assemble({scene:model,animations},spear,reflection,donor,walking){
     if(node.isSkinnedMesh)node.frustumCulled=false;
     node.material.envMap=reflection;
     node.material.envMapIntensity=1.07;
+    if(part===model&&node.isSkinnedMesh)finishYangjian(node.material);
   });
 
   const mount=new T.Group();

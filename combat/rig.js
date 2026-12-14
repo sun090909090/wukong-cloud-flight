@@ -2,11 +2,11 @@ import {sweepingStrike as strike} from '../sweeping-strike.js';
 import * as T from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from '../vendor/addons/loaders/OBJLoader.js';
-import { finishCostume, makeReflectionMap, smoothStaffNormals } from '../lookdev.js?v=rise';
+import { finishCostume, makeReflectionMap, smoothStaffNormals } from '../lookdev.js?v=character-surfaces';
 import { moves } from './moves.js';
 import { addCapturedSweep } from './reference.js';
 import {retargetLibraryCombo} from './quaternius-combo.js';
-import {bendCape} from '../cape-bend.js?v=continuous';
+import {bendCape} from '../cape-bend.js?v=character-surfaces';
 import {capeClearance} from './cape-clearance.js?v=continuous';
 import {aim,chain,orient,solve} from './limb-ik.js';
 

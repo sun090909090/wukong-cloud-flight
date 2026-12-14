@@ -4,7 +4,8 @@ import {createCloudHistory,rayGridGLSL} from './cloud-history.js?v=pacing';
 import {createGateFilm} from './gate-film.js?v=detail';
 import {encounterDistance} from './heaven-gate.js';
 import {duelArena} from './gate-arena.js';
-import {gateCloudGLSL} from './gate-cloud-ground.js?v=pearl';
+import {weatherGLSL} from './duel-weather.js';
+import {gateCloudGLSL} from './gate-cloud-ground.js?v=duel-weather';
 import * as T from 'three';
 import {shelfMap,sampleShelfGLSL} from './army-terraces.js';
 import {makeCloudDensityTexture} from './cloud-density.js?v=grid';
@@ -782,6 +783,7 @@ const compositeFragment=`
   uniform float travel,stormScene,gateLight;
   uniform bool openingClouds;
   uniform float eclipseShade;
+  ${weatherGLSL}
   uniform float duel,slashBloom,slashPresent,bossBloom,bossPresent;
   ${depthGLSL}
   ${openingCloudColorGLSL}
@@ -866,6 +868,7 @@ const compositeFragment=`
       clouds.rgb=shaded*clouds.a;
     }
     vec3 result=background*(1.-clouds.a)+clouds.rgb;
+    if(duelSky.x+duelSky.y>.001)result=lightBattlefield(result,surface,clouds.a);
     if(eclipseShade>0.){
       float mistOrSky=max(clouds.a,smoothstep(19.,34.,surface));
       float dusk=mix(.44,.975,mistOrSky);
@@ -894,7 +897,7 @@ const compositeFragment=`
     #include <colorspace_fragment>
   }`;
 
-export function createCloudRenderer(renderer,{terrain=false,middle=true,foreground=false}={}){
+export function createCloudRenderer(renderer,{terrain=false,middle=true,foreground=false,weather=null}={}){
   const flightLight=new T.Scene();
   const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
   depth.minFilter=depth.magFilter=T.NearestFilter;
@@ -916,6 +919,8 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
   const eclipseShade={value:0};
   const bossEmission={value:null},bossBloom={value:0},bossPresent={value:0};
   const common={
+    duelSky:{value:weather?.sky??new T.Vector4(0,0,0,0)},
+    duelAir:{value:weather?.air??new T.Vector4(0,0,0,0)},
     duel:{value:0},gateLight:{value:0},
     depthMap:{value:depth},targetSize:{value:new T.Vector2(1,1)},nearFar:{value:new T.Vector2()},
     wind:{value:0},travel:{value:0}
@@ -1023,7 +1028,7 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
     renderer.render(screen,flatCamera);
   }
   const compositeMaterial=new T.ShaderMaterial({
-    uniforms:{...common,slashMask:{value:slashTiles.texture},bossMask:{value:bossTiles.texture},
+    uniforms:{...common,invProj:uniforms.invProj,camWorld:uniforms.camWorld,slashMask:{value:slashTiles.texture},bossMask:{value:bossTiles.texture},
       stormScene:{value:terrain?1:0},openingClouds:{value:false},sceneMap:{value:beauty.texture},cloudMap:{value:clouds.texture},
       slashEmission,slashBloom,slashPresent,slashTexel,bossEmission,bossBloom,bossPresent,eclipseShade},
     vertexShader:screenVertex,fragmentShader:compositeFragment,depthTest:false,depthWrite:false
@@ -1125,13 +1130,25 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
       common.gateLight.value,waitingAtGate?1:0,waitingAtGate?5:9,T.MathUtils.clamp(time-lastWind,0,.1));
     lastWind=time;
     renderer.getDrawingBufferSize(bufferSize);
+    const sage=!!sweep?.sageActive;
+    // Upscale the cinematic as a single image so its scene, depth and
+    // emission textures stay aligned. Keep the HUD at native resolution.
+    if(sage){
+      const pixels=bufferSize.x*bufferSize.y;
+      const scale=Math.min(.73,Math.sqrt(370000/pixels));
+      bufferSize.set(Math.max(1,Math.round(bufferSize.x*scale)),Math.max(1,Math.round(bufferSize.y*scale)));
+    }
     // Only multisample geometry. Budget the extra colour/depth storage on
     // large displays where native 2x pixel density already smooths edges.
-    const aa=terrain&&qualityName==='high'&&bufferSize.x*bufferSize.y<=2800000?samples:0;
+    const aa=!sage&&terrain&&qualityName==='high'&&bufferSize.x*bufferSize.y<=2800000?samples:0;
     if(beauty.samples!==aa){beauty.dispose();beauty.samples=aa}
     if(beauty.width!==bufferSize.x||beauty.height!==bufferSize.y)beauty.setSize(bufferSize.x,bufferSize.y);
-    const limit=budgets[qualityName][level];
-    uniforms.stepCount.value=quality.steps-level*4;
+    let limit=budgets[qualityName][level];
+    const steps=quality.steps-level*4;
+    // The cinematic foreground has its own mist. Spend fewer samples on
+    // the battlefield behind it, including during the landing shock wave.
+    if(sage)limit=Math.min(limit,115000);
+    uniforms.stepCount.value=sage?Math.min(steps,25):steps;
     const scale=Math.min(quality.scale,Math.sqrt(limit/(bufferSize.x*bufferSize.y)));
     const w=Math.max(1,Math.floor(scale*bufferSize.x)),h=Math.max(1,Math.floor(scale*bufferSize.y));
     if(!temporal)clouds.setSize(w,h);
@@ -1174,6 +1191,7 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
     renderer.getClearColor(lastClear);
     renderer.autoClear=true;
     renderer.setRenderTarget(beauty);
+    if(sage)sweep.renderSageCloud();
     renderer.render(scene,camera);
     const slash=sweep?.slash;
     slashPresent.value=slash?.visible?1:0;

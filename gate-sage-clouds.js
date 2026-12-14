@@ -32,16 +32,17 @@ function cloudVolume(){
   return volume;
 }
 
-export function createCloudBreak(root){
+export function createCloudBreak(root,renderer){
   const uniforms={vapor:{value:cloudVolume()},clock:{value:0},frame:{value:1},wide:{value:0},push:{value:0},opening:{value:0},seconds:{value:0},reveal:{value:0}};
+  const target=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
+  const pass=new T.Scene(),camera=new T.Camera(),size=new T.Vector2();
   const mat=new T.ShaderMaterial({
-    // Stop the battlefield's depth-based cloud pass at the foreground bank.
-    uniforms,transparent:true,depthWrite:true,
+    uniforms,depthTest:false,depthWrite:false,blending:T.NoBlending,
     vertexShader:`
       varying vec2 screen;
       void main(){
         screen=position.xy;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=vec4(position.xy*2.,0.,1.);
       }`,
     fragmentShader:`
       precision highp sampler3D;
@@ -72,8 +73,8 @@ export function createCloudBreak(root){
         float core=exp(-length((p-vec2(0.,-.25))*vec2(7.,9.)));
         float reflectedGlow=reveal*exp(-2.8*x*x-5.6*abs(p.y-rim));
         vec3 goldLight=vec3(1.,.55,.14)*reflectedGlow;
-        for(int i=0;i<18;i++){
-          float z=(float(i)+.5)/18.;
+        for(int i=0;i<12;i++){
+          float z=(float(i)+.5)/12.;
           vec3 q=vec3(p*vec2(.87,1.54),z*.65)+vec3(-.008*seconds,0.,.005*seconds);
           float n=texture(vapor,q).r-.5;
           n+=.26*(texture(vapor,q*4.7+vec3(0.,.12,.2)).r-.5);
@@ -106,18 +107,58 @@ export function createCloudBreak(root){
           fog+=goldLight*.19;
           color=mix(color,fog,puff/(opacity+puff+.0001));
           opacity=1.-(1.-opacity)*(1.-puff);
+          // Scale optical depth to the wider steps in this pass.
+          opacity=1.-pow(1.-opacity,1.5);
           sum+=tr*opacity*color;
           tr*=1.-opacity;
           if(tr<.002)break;
         }
         float alpha=1.-tr;
         if(alpha<.003)discard;
-        gl_FragColor=vec4(sum/max(alpha,.0001),alpha);
-        #include <colorspace_fragment>
+        gl_FragColor=vec4(sum,alpha);
       }`
   });
-  const sheet=new T.Mesh(new T.PlaneGeometry(1,1),mat);
+  const geometry=new T.PlaneGeometry(1,1);
+  const quad=new T.Mesh(geometry,mat);
+  quad.frustumCulled=false;pass.add(quad);
+  const resolve=new T.ShaderMaterial({
+    uniforms:{cloud:{value:target.texture}},
+    transparent:true,depthWrite:true,
+    vertexShader:`
+      varying vec2 coords;
+      void main(){coords=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+    `,
+    fragmentShader:`
+      uniform sampler2D cloud;
+      varying vec2 coords;
+      void main(){
+        vec4 haze=texture2D(cloud,coords);
+        if(haze.a<.008)discard;
+        gl_FragColor=vec4(haze.rgb/haze.a,haze.a);
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const sheet=new T.Mesh(geometry,resolve);
   sheet.name='法天象地·破云';sheet.visible=false;sheet.renderOrder=6;root.add(sheet);
+  // The expensive ray march only runs on drawn frames. The projected
+  // plane still uses the main scene depth to clip against hands and staff.
+  function render(){
+    if(!sheet.visible||!root.visible)return;
+    renderer.getDrawingBufferSize(size);
+    const scale=Math.min(.44,Math.sqrt(230000/(size.x*size.y)));
+    target.setSize(Math.max(1,Math.round(size.x*scale)),Math.max(1,Math.round(size.y*scale)));
+    const previous=renderer.getRenderTarget(),autoClear=renderer.autoClear;
+    renderer.setRenderTarget(target);
+    const color=renderer.getClearColor(clearColor),alpha=renderer.getClearAlpha();
+    renderer.setClearColor(0,0);
+    renderer.autoClear=true;
+    renderer.render(pass,camera);
+    renderer.autoClear=autoClear;
+    renderer.setClearColor(color,alpha);
+    renderer.setRenderTarget(previous);
+  }
+  const clearColor=new T.Color();
   function place(cam,t,aspect,depth,span,wide,push,opening,seconds,reveal=0){
     uniforms.opening.value=opening;uniforms.seconds.value=seconds;
     uniforms.reveal.value=reveal;
@@ -130,5 +171,5 @@ export function createCloudBreak(root){
     sheet.position.set(0,0,-depth*1.23).applyQuaternion(cam.quaternion).add(cam.position);
     sheet.scale.set(span*aspect*1.23,span*1.23,1);
   }
-  return {place,hide(){sheet.visible=false}};
+  return {place,render,hide(){sheet.visible=false}};
 }

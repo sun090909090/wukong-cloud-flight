@@ -1,5 +1,5 @@
 import {sageSky} from './gate-sage-sky.js';
-import {createCloudBreak} from './gate-sage-clouds.js?v=soft-silver';
+import {createCloudBreak} from './gate-sage-clouds.js?v=volume-pass';
 import * as T from 'three';
 import {greatSage as skill} from './gate-starfall.js?v=skill-links';
 const {smoothstep:ease,lerp}=T.MathUtils;
@@ -50,7 +50,62 @@ function makeSweepTrace(root){
   };
 }
 
-export function createGreatSage(scene,slash){
+// Submit each mist ring as a batch of camera-facing quads.
+function mistRing(root,map,capacity,order,additive){
+  const plane=new T.PlaneGeometry(1,1),geometry=new T.InstancedBufferGeometry();
+  geometry.setIndex(plane.index);
+  geometry.setAttribute('position',plane.attributes.position);
+  geometry.setAttribute('uv',plane.attributes.uv);
+  const centers=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
+  const shapes=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
+  const tints=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('center',centers);
+  geometry.setAttribute('shape',shapes);
+  geometry.setAttribute('tint',tints);
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    blending:additive?T.AdditiveBlending:T.NormalBlending,
+    uniforms:{mistMap:{value:map}},
+    vertexShader:`
+      attribute vec3 center,shape;
+      attribute vec4 tint;
+      varying vec2 coords;
+      varying vec4 color;
+      void main(){
+        vec2 p=position.xy*shape.xy;
+        float c=cos(shape.z),s=sin(shape.z);
+        vec4 view=modelViewMatrix*vec4(center,1.);
+        view.xy+=mat2(c,s,-s,c)*p;
+        gl_Position=projectionMatrix*view;
+        coords=uv;color=tint;
+      }`,
+    fragmentShader:`
+      varying vec2 coords;
+      varying vec4 color;
+      uniform sampler2D mistMap;
+      void main(){
+        gl_FragColor=texture2D(mistMap,coords)*color;
+        #include <colorspace_fragment>
+      }`
+  });
+  const mesh=new T.Mesh(geometry,material);
+  mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=order;root.add(mesh);
+  let count=0;
+  return {
+    start(){count=0},
+    push(x,y,z,width,height,angle,r,g,b,alpha){
+      centers.setXYZ(count,x,y,z);
+      shapes.setXYZ(count,width,height,angle);
+      tints.setXYZW(count++,r,g,b,alpha);
+    },
+    finish(){
+      mesh.visible=count>0;geometry.instanceCount=count;
+      if(count)centers.needsUpdate=shapes.needsUpdate=tints.needsUpdate=true;
+    }
+  };
+}
+
+export function createGreatSage(scene,slash,renderer){
   const root=new T.Group(),mark=v(),head=v(),aim=v(),pos=v(),temp=v(),front=v(),side=v();
   root.name='法天象地·金身';root.visible=false;scene.add(root);
   const sweepTrace=makeSweepTrace(root);
@@ -117,7 +172,7 @@ export function createGreatSage(scene,slash){
   }
   const cloudMap=new T.DataTexture(rgba,n,n);
   cloudMap.magFilter=cloudMap.minFilter=T.LinearFilter;cloudMap.needsUpdate=true;
-  const cloudBreak=createCloudBreak(root);
+  const cloudBreak=createCloudBreak(root,renderer);
   const dawn=glow(0xffa30b);
   const nimbus=glow(0xff9707);
   const shoulders=[glow(0xffb313),glow(0xffb313)];
@@ -167,7 +222,8 @@ export function createGreatSage(scene,slash){
     [1.58,.325,.065,.025],[1.88,.64,.085,.04],[2.21,1.73,.096,.06],[2.58,3.33,.068,.08],
     [3.0,5.54,-.018,.10],[3.28,6.39,-.048,.12]];
   const shaft=Array.from({length:17},()=>glow(0xff941d));
-  const shock=Array.from({length:84},()=>glow(0xff8e18));
+  const shock=mistRing(root,map,84,101,true);
+  const shockColor=new T.Color(0xff8e18);
   const dustGeometry=new T.BufferGeometry();
   const dustPos=new T.BufferAttribute(new Float32Array(450*3),3);
   dustGeometry.setAttribute('position',dustPos);
@@ -176,10 +232,7 @@ export function createGreatSage(scene,slash){
   }));
   dust.frustumCulled=false;
   root.add(dust);
-  const rolling=Array.from({length:52},(_,i)=>{
-    const s=new T.Sprite(new T.SpriteMaterial({map:cloudMap,transparent:true,depthWrite:false,fog:false}));
-    root.add(s);return s;
-  });
+  const rolling=mistRing(root,cloudMap,52,100,false);
   function manifest(rig,t,size){
     // Freeze the last single-body pose in camera space before the giant rises.
     if(t<skill.manifest){
@@ -250,37 +303,37 @@ export function createGreatSage(scene,slash){
       dust.position.copy(mark);dustPos.needsUpdate=true;
     }
     // A turbulent ring rises from the moving edge of the impact.
-    shock.forEach((s,i)=>{
-      s.renderOrder=101;
-      const u=age/.68;
-      s.visible=u>=0&&u<1;
-      if(!s.visible)return;
-      const a=i*2.4,r=1+(1-(1-u)**2.6)*(15+Math.sin(i*8));
-      s.position.copy(mark);s.position.x+=r*Math.cos(a);s.position.z+=r*Math.sin(a);
-      s.position.y+=1.24+.74*Math.sin(i*3.3)*u;
-      s.scale.set(6,3+5*Math.abs(Math.cos(i*11)),1);
-      s.material.opacity=.16*(1-u)**2;
-    });
-    rolling.forEach((s,i)=>{
-      s.renderOrder=100;
-      const u=(age-.09*(i%5)/5)/.82;
-      s.visible=u>0&&u<1;
-      if(!s.visible)return;
-      const a=i*2.4,r=(1-(1-u)**3)*(13+2*Math.sin(i*8));
-      const h=Math.sin(u*Math.PI)*(1.8+1.6*Math.sin(i*7));
-      s.position.copy(mark);s.position.x+=r*Math.cos(a);s.position.z+=r*Math.sin(a);s.position.y+=1.3+h;
-      s.scale.set(3+u*7,2+h+u*4,1);
-      s.material.rotation=a+u;
-      s.material.color.setRGB(1-.64*u,.37+.07*u,.075+.4*u);
-      s.material.opacity=.29*(1-u*u);
-    });
+    shock.start();
+    const u=age/.68;
+    if(u>=0&&u<1){
+      const extent=1-(1-u)**2.6,opacity=.16*(1-u)**2;
+      for(let i=0;i<84;i++){
+        const a=i*2.4,r=1+extent*(15+Math.sin(i*8));
+        shock.push(mark.x+r*Math.cos(a),mark.y+1.24+.74*Math.sin(i*3.3)*u,
+          mark.z+r*Math.sin(a),6,3+5*Math.abs(Math.cos(i*11)),0,
+          shockColor.r,shockColor.g,shockColor.b,opacity);
+      }
+    }
+    shock.finish();
+    rolling.start();
+    if(age>0&&age<.9){
+      for(let i=0;i<52;i++){
+        const u=(age-.09*(i%5)/5)/.82;
+        if(u<=0||u>=1)continue;
+        const a=i*2.4,r=(1-(1-u)**3)*(13+2*Math.sin(i*8));
+        const h=Math.sin(u*Math.PI)*(1.8+1.6*Math.sin(i*7));
+        rolling.push(mark.x+r*Math.cos(a),mark.y+1.3+h,mark.z+r*Math.sin(a),
+          3+u*7,2+h+u*4,a+u,1-.64*u,.37+.07*u,.075+.4*u,.29*(1-u*u));
+      }
+    }
+    rolling.finish();
     const open=(elapsed<skill.manifest?ease(elapsed,1.04,1.22):ease(elapsed,5.36,5.95))*(1-ease(t,2.74,3.19));
     const power=ease(t,1.39,1.49)*(1-ease(t,2.79,3.32));
     const reveal=skill.manifestGlow(elapsed);
     const flash=ease(age,-.055,.006)*(1-ease(age,.03,.42));
     for(const {sign,core,halo,ray} of eyes){
       temp.set(sign*.037,.115,.115).multiplyScalar(size).applyQuaternion(rot).add(head);
-      for(const s of [core,halo,ray]){s.position.copy(temp);s.material.opacity=open*(elapsed<skill.manifest?1.13:3.6)}
+      for(const s of [core,halo,ray]){s.position.copy(temp);s.visible=open>.001;s.material.opacity=open*(elapsed<skill.manifest?1.13:3.6)}
       core.scale.set(.069,.046,1).multiplyScalar(size);
       halo.scale.setScalar(.151*size);
       ray.scale.set(.34,.011,1).multiplyScalar(size);
@@ -297,7 +350,7 @@ export function createGreatSage(scene,slash){
     light.position.copy(head).addScaledVector(front,.93*size);light.position.y-=.48*size;
     light.intensity=(.026*open+lerp(.27,3.9,formPower(elapsed))*power+1.7*reveal)*size*size;
     impact.position.copy(mark);impact.position.y+=.57;impact.scale.setScalar(10);
-    impact.material.opacity=flash*2.1;
+    impact.material.opacity=flash*2.1;impact.visible=flash>.001;
     // The flare rises along the shaft below the lower hand.
     updraft.visible=elapsed>=strikeCut&&elapsed<groundCut;
     if(updraft.visible){
@@ -319,13 +372,15 @@ export function createGreatSage(scene,slash){
       s.material.opacity=heat*(.78+chargePulse(elapsed)*1.25);
       s.scale.setScalar(size*(.29+.42*chargePulse(elapsed)+.06*Math.sin(i+elapsed*19)));
     });
-    fire.visible=true;
+
     fire.position.lerpVectors(tip,heel,.5);
     fire.quaternion.setFromUnitVectors(axis,temp.subVectors(tip,heel).normalize());
     fire.scale.set(.041*size,tip.distanceTo(heel),.041*size);const charge=ease(elapsed,15.32,16.18)*(1-ease(elapsed,16.59,17.05));
     fire.material.opacity=(.018+.48*form)*power+.17*charge;
+    fire.visible=fire.material.opacity>.001;
     fire.material.color.setRGB(1,.53+.27*charge,.046+.19*charge);
-    for(let i=0;i<buf.count;i++){
+    spray.visible=open>.001;
+    if(spray.visible)for(let i=0;i<buf.count;i++){
       const u=(i*.61803399+t*.71)%1,phi=i*3.72+Math.sin(7.13*i)*3.4+t*1.8+u;
       const burst=i>79&&age>=0;
       const r=burst?(.5+age*13)*(.76+.28*Math.sin(i*51)):size*(.44+.65*(1-u));
@@ -333,7 +388,9 @@ export function createGreatSage(scene,slash){
       const y=burst?.25+age*(2+11*(i%17)/17)-age*age*10:size*(u*2.5-1.89);
       buf.setXYZ(i,center.x+r*Math.sin(phi),center.y+y,center.z+r*Math.cos(phi));
     }
-    buf.needsUpdate=true;spray.material.size=.065*size;spray.material.opacity=open;
+    if(spray.visible){
+      buf.needsUpdate=true;spray.material.size=.065*size;spray.material.opacity=open;
+    }
   }
   function direct(camera,hero,clock){
     const elapsed=skill.story(clock),t=skill.phase(elapsed);
@@ -426,5 +483,5 @@ export function createGreatSage(scene,slash){
     camera.position.lerp(pos,w);camera.quaternion.slerp(cam.quaternion,w);
     camera.fov=lerp(camera.fov,fov,w);camera.updateProjectionMatrix();
   }
-  return {deckWave,reset,begin,track,align,update,direct,mark};
+  return {deckWave,reset,begin,track,align,update,direct,mark,renderCloud:cloudBreak.render};
 }

@@ -11,9 +11,9 @@ import {createImpactMist} from './storm-mist.js?v=thunderfield';
 import {createCloudMotion} from './gate-cloud-motion.js';
 import {sweepingStrike as strike,strikePhase,strikeTime} from './sweeping-strike.js?v=skill-links';
 import {steps} from './gate-footwork.js?v=skill-rage';
-import {gateCombatMoves} from './gate-fighter.js?v=light-chain';
+import {gateCombatMoves} from './gate-fighter.js?v=character-surfaces';
 import {createGateDragon,dragonForm} from './gate-dragon.js?v=auto-lock';
-import {createGreatSage} from './gate-great-sage.js?v=skill-links';
+import {createGreatSage} from './gate-great-sage.js?v=volume-pass';
 import {greatSage,starfall,makeStarRings} from './gate-starfall.js?v=skill-links';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
@@ -75,7 +75,7 @@ function healthBar(enemy,color){
   fill.position.z=.012;bar.add(bg,fill);
   return Object.assign(enemy,{bar,fill,color});
 }
-export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
+export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,renderer){
   const bossFx=createYangjianEffects(scene,reflection,{floor});
   const array=bossFx.array;
   const root=new T.Group();root.name='南天门守军';root.visible=false;scene.add(root);
@@ -83,8 +83,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2){
   const mist=createImpactMist(sweepFx.layer,densityMap);
   const clouds=sweepFx.cloudMotion=createCloudMotion();
   const dragon=createGateDragon(scene,sweepFx.layer,densityMap,useEtc2),previousNose=new T.Vector3();
-  const sage=createGreatSage(scene,sweepFx.slash);
+  const sage=createGreatSage(scene,sweepFx.slash,renderer);
   sweepFx.sageWave=sage.deckWave;
+  sweepFx.renderSageCloud=sage.renderCloud;
+  Object.defineProperty(sweepFx,'sageActive',{get:()=>phase==='active'&&move==='GreatSage'});
   let sageCooldown=0,sweepCooldown=0,dragonCooldown=0;
   let dragonHits=0,dragonNextHit=0;
   const dragonAim=new T.Vector3();

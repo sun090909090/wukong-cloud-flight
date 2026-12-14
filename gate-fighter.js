@@ -5,7 +5,7 @@ import {steps,gateMoves,makeFootPlants} from './gate-footwork.js?v=skill-rage';
 // The flight pose edits its geometry and skeleton in place. Give the arena clips
 // independent bones and writable geometry, while sharing the decoded image maps.
 import * as T from 'three';
-import {loadRig} from './combat/rig.js?v=continuous-cape';
+import {loadRig} from './combat/rig.js?v=character-surfaces';
 import {starfall,starMoves,greatSage,makeVaultRoll,createStarFallMotion} from './gate-starfall.js?v=skill-links';
 import {gateCombo,gateComboPace,bakeGateCombo} from './gate-combo.js?v=light-chain';
 import {gateGait,runningPosture,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
