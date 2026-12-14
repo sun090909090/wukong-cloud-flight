@@ -870,7 +870,7 @@ const compositeFragment=`
       float mistOrSky=max(clouds.a,smoothstep(19.,34.,surface));
       float dusk=mix(.44,.975,mistOrSky);
       float light=dot(result,vec3(.213,.715,.072));
-      vec3 night=light*vec3(.028,.158,.185)+vec3(.0015,.009,.013);
+      vec3 night=light*vec3(.13,.245,.425)+vec3(.003,.010,.021);
       result=mix(result,night,eclipseShade*dusk);
     }
     if(slashPresent>.5){

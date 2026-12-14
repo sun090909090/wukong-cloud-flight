@@ -110,13 +110,13 @@ export function createDragonFire(layer,densityMap){
   sparks.frustumCulled=false;sparks.renderOrder=2;
   root.add(sparks);
 
-  function pose(nose,yaw,time){
+  function pose(nose,yaw,time,pitch=-.19,breathe=true){
     clock.value=time;
-    span.value=reach*ease(time,.46,.84)*(1-ease(time,2.34,2.81));
+    span.value=breathe?reach*ease(time,.46,.84)*(1-ease(time,2.34,2.81)):0;
     root.visible=span.value>.01;
     if(!root.visible)return;
     root.position.copy(nose);
-    root.rotation.set(-.19+.034*Math.sin(time*7),yaw,0,'YXZ');
+    root.rotation.set(pitch+.034*Math.sin(time*7),yaw,0,'YXZ');
     // The rounded hit capsule ends inside the wispy, cooling tip.
     tip.set(0,0,-.82*span.value).applyQuaternion(root.quaternion).add(nose);
   }

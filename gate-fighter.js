@@ -7,7 +7,7 @@ import {steps,gateMoves,makeFootPlants} from './gate-footwork.js?v=skill-rage';
 import * as T from 'three';
 import {loadRig} from './combat/rig.js?v=continuous-cape';
 import {starfall,starMoves,greatSage,makeVaultRoll,createStarFallMotion} from './gate-starfall.js?v=skill-links';
-import {gateCombo,bakeGateCombo} from './gate-combo.js?v=rage';
+import {gateCombo,gateComboPace,bakeGateCombo} from './gate-combo.js?v=light-chain';
 import {gateGait,runningPosture,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
 import {exchangeMoves} from './gate-exchanges.js?v=clinch1';
 import {evasions,guardStance,rollPivot,finishFootwork} from './wukong-footwork.js';
@@ -203,7 +203,7 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     correction.copy(model.position);
   }
   const layers=Object.values(actions).map(action=>({action,from:0}));
-  let id='Idle',clock=0,blendAge=0,blendDuration=0;
+  let id='Idle',clock=0,blendAge=0,blendDuration=0,repeatedLight;
   function play(next,travel=0,yaw=0){
     if(id==='Roll')pivot(0);
     if(id==='GreatSage')restoreSize();
@@ -212,6 +212,15 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     if(next==='Clinch')recoil.reset();
     if(next==='Clinch'||next==='Attack1'||moves[next].advance)feet.startCombo();
     if(next==='HeavyAttack')feet.plant(next,travel,yaw);
+    if(next==='Attack1'&&id===next){
+      if(!repeatedLight){
+        const clip=clips.Attack1;
+        repeatedLight=mixer.clipAction(new T.AnimationClip('Attack1 repeat',clip.duration,clip.tracks));
+        repeatedLight.setLoop(T.LoopOnce,1);repeatedLight.clampWhenFinished=true;
+        layers.push({action:repeatedLight,from:0});
+      }
+      [actions.Attack1,repeatedLight]=[repeatedLight,actions.Attack1];
+    }
     // A quick run-to-walk-to-strike must continue the current mixture.
     // Starting another two-way fade can pop a nearly faded layer to 100%.
     for(const layer of layers){
@@ -220,7 +229,11 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     }
     blendAge=0;
     const quick=moves[next].blocking||moves[next].reaction||evasions[next];
-    blendDuration=quick ? .065 : moves[next].loop ? .17 : next==='SweepingStrike' ? .085 : next==='StarFall' ? .058 : .115;
+    const fromLight=id==='Attack1'||id==='RushCombo'||id==='Counter';
+    if(quick)blendDuration=.065;
+    else if(moves[next].loop)blendDuration=fromLight?.12:.17;
+    else if(next==='Attack1'||next==='RushCombo')blendDuration=.08;
+    else blendDuration=next==='SweepingStrike'?.085:next==='StarFall'?.058:.115;
     id=next;
     actions[next].reset().play();
     if(next==='GreatSage'){
@@ -306,7 +319,7 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
       if(moves[id].advance)feet.solveRise(actions[id].time,moves[id].pivot);
       if(id==='Roll')pivot(actions.Roll.time);
       if(id==='SweepingStrike')followSweepFoot(actions[id].time);
-      if(id==='Attack1')feet.solveCombo(actions[id].time);
+      if(id==='Attack1')feet.solveCombo(actions[id].time/gateComboPace);
       if(id==='HeavyAttack')feet.solve(id,actions[id].time);
       recoil.step(dt);
       const falling=id==='StarFall',starTime=actions.StarFall.time;

@@ -5,12 +5,12 @@ import {makeSkyPose} from './flight-pose.js?v=comet';
 import {mistLobe} from './storm-mist.js?v=fall';
 import {sweepingStrike} from './sweeping-strike.js?v=skill-links';
 import {gateWalkSpeed,gateWalkStride,gateRunSpeed,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
-import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=skill-rage';
-import {createGateSkirmish,maxRage,skillRageCost} from './gate-skirmish.js?v=skill-rage';
+import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=light-chain';
+import {createGateSkirmish,maxRage,skillRageCost,sageName} from './gate-skirmish.js?v=light-chain';
 import {createBattleControls} from './battle-controls.js?v=mobile-1';
 import {makeArrivalWalk,makeWalkPose} from './arrival-walk.js?v=arena';
 import {bendCape as applyCapeBend} from './cape-bend.js?v=rise';
-import {createCloudRenderer} from './cloud-rendering.js?v=mobile-1';
+import {createCloudRenderer} from './cloud-rendering.js?v=storm-god';
 import * as T from 'three';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js?v=rise';
@@ -19,7 +19,7 @@ import { createOpening } from './opening.js?v=guardian-fill';
 import { OBJLoader } from './vendor/addons/loaders/OBJLoader.js';
 import { createFlightCombat } from './flight-combat.js?v=fall';
 import { ascent,confrontation,encounterDistance } from './heaven-gate.js';
-import {createYangjianEntrance} from './yangjian-entrance.js?v=eclipse';
+import {createYangjianEntrance} from './yangjian-entrance.js?v=dragon-only';
 const el=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})}catch(error){el('message').textContent='当前浏览器无法启动 WebGL，请开启硬件加速后重新打开。';el('start').hidden=true;throw error}
@@ -102,14 +102,13 @@ function warmGroundFighter(){
 let lastFightUI='';
 const duelHud=el('duel-hud');
 const dragonButton=el('dragon-form');
-const dragonCooldownLabel=el('dragon-cooldown');
 const comboHint=el('combo-hint'),heavyButton=el('heavy-strike');
 const skillButtons=[
-  {button:el('starfall'),key:'Q',kind:'starfall',normal:'踏云坠星',form:'九霄雷动',skill:'storm',timer:el('starfall-cooldown')},
-  {button:el('great-sage'),key:'G',kind:'sage',normal:'法天象地',form:'天眼·破界',skill:'judgment',timer:el('sage-cooldown')},
-  {button:el('army-sweep'),key:'R',kind:'ultimate',normal:'横扫千军',form:'流云·回澜',skill:'riptide',timer:el('sweep-cooldown')},
+  {button:el('starfall'),key:'Q',kind:'starfall',name:'踏云坠星',timer:el('starfall-cooldown')},
+  {button:el('great-sage'),key:'G',kind:'sage',name:sageName,timer:el('sage-cooldown')},
+  {button:el('army-sweep'),key:'R',kind:'ultimate',name:'横扫千军',timer:el('sweep-cooldown')},
+  {button:dragonButton,key:'F',kind:'dragon',name:'七十二变·白龙',timer:el('dragon-cooldown')},
 ];
-for(const entry of skillButtons)entry.label=entry.button.children[1];
 function showOpponent(){
   const state=groundFight.opponent;
   duelHud.hidden=!state;
@@ -135,7 +134,7 @@ function syncFightUI(force=false){
   if(!active)document.body.classList.remove('clean-view');
   const dragonCooldown=groundFight.dragonCooldown;
   const sageCooldown=groundFight.sageCooldown,sweepCooldown=groundFight.sweepCooldown;
-  const form=active?groundFight.yangjianForm:null;
+  const dragonActive=groundFight.dragonActive;
   const hud=active?groundFight.playerHud:null;
   const combo=actionControls.showComboHints&&hud?hud.combo
     .filter(([shortcut])=>!touchPointer.matches||(shortcut!=='heavy'&&shortcut!=='block'))
@@ -145,7 +144,7 @@ function syncFightUI(force=false){
       return `${actionControls.label(shortcut)??shortcut} ${text}`;
     }).join(' · '):'';
   const stance=active&&groundFight.opponent?Math.ceil(groundFight.opponent.guard*100):null;
-  const key=[state,stance,dragonCooldown,sageCooldown,sweepCooldown,form?.storm,form?.judgment,form?.riptide,hud?.health,hud?.rage,combo,hud?.canHeavy,
+  const key=[state,stance,dragonCooldown,sageCooldown,sweepCooldown,dragonActive,hud?.health,hud?.rage,combo,hud?.canHeavy,
     hud?.enemyName,hud?.enemiesLeft,hud?.action,groundReady,groundFailed,Boolean(bossLoading),bossFailed].join('|');
   if(!force&&lastFightUI===key)return;
   lastFightUI=key;
@@ -168,27 +167,21 @@ function syncFightUI(force=false){
     comboHint.hidden=!combo;
     comboHint.textContent=combo;
   }
-  el('block').disabled=!!form;
+  el('block').disabled=dragonActive;
   heavyButton.disabled=!hud?.canHeavy;
   strikeButton.hidden=true;
-  function showSkill(button,timer,key,name,kind,cooldown,formHits=''){
-    const cost=skillRageCost(kind,!!form);
+  const cooldowns={sage:sageCooldown,ultimate:sweepCooldown,dragon:dragonCooldown,starfall:0};
+  for(const {button,timer,key,name,kind} of skillButtons){
+    const cooldown=cooldowns[kind],cost=skillRageCost(kind);
     const lacksRage=(hud?.rage??0)<cost;
     const price=cost===maxRage?'满怒':`怒${cost}`;
-    button.disabled=Boolean(formHits)||cooldown>0||lacksRage;
-    timer.textContent=formHits||(cooldown?`${cooldown}s`:price);
-    timer.classList.toggle('skill-rage-cost',!formHits&&cooldown===0);
+    button.disabled=dragonActive||cooldown>0||lacksRage;
+    timer.textContent=cooldown?`${cooldown}s`:price;
+    timer.classList.toggle('skill-rage-cost',cooldown===0);
     const requirement=cost===maxRage?'需要满怒，消耗全部怒气':`消耗 ${cost} 点怒气`;
     button.title=`${key} ${name} · ${requirement}`;
     button.setAttribute('aria-label',`${name}，${requirement}${cooldown?`，冷却 ${cooldown} 秒`:''}`);
   }
-  for(const {button,label,key,kind,normal,form:transformed,skill,timer} of skillButtons){
-    const name=form?transformed:normal;
-    const cooldown=form?.[skill]??(skill==='judgment'?sageCooldown:skill==='riptide'?sweepCooldown:0);
-    label.textContent=name;
-    showSkill(button,timer,key,name,kind,cooldown);
-  }
-  showSkill(dragonButton,dragonCooldownLabel,'F','七十二变','dragon',dragonCooldown,form?`${form.hits}/${form.max}`:'');
   const labels={waiting:'迎战天兵',lost:'再战天兵',cleared:bossFailed?'重试加载杨戬':'杨戬即将登场…',
     'boss-lost':'再战杨戬',won:'重开南天门'};
   muster.disabled=!groundReady&&!groundFailed||state==='cleared'&&!bossFailed;
@@ -982,19 +975,20 @@ if(!intro&&!walking){
       h.y+T.MathUtils.lerp(3.35+.72*lift+.31*back+.16*depth+2.3*raise,1.42,groundFight.axeFraming)+groundFight.bossShake+axeImpact*3.55,
       (h.z+boss.z)*.5+zOffset+axeImpact*2.65);
     chasePosition.x+=eclipseView*1.18;
-    chasePosition.y+=eclipseDive*5.95;
-    chasePosition.z+=eclipseView*(2.42+Math.max(0,1/camera.aspect-1)*3);
+    chasePosition.y+=eclipseDive*2.85;
+    chasePosition.z+=eclipseView*(3.35+Math.max(0,1/camera.aspect-1)*4);
   }
   groundFight.frameClinch(chasePosition,camera.aspect);
   const starLift=groundFight.starLift;
   if(dragonFraming){
-    // Keep a fixed viewing direction while the player steers the dragon.
+    // Frame the long body from a fixed side, including the locked target.
     const tailX=Math.sin(walk.yaw),tailZ=Math.cos(walk.yaw);
     const distance=Math.max(13.2,21.4/Math.max(.40,camera.aspect));
     dragonLook.copy(hero.position);
     dragonLook.x+=tailX*2.22;
     dragonLook.y+=1.9;
     dragonLook.z+=tailZ*2.22;
+    if(groundFight.dragonLocked&&boss)dragonLook.lerp(boss,.27);
     dragonCamera.copy(dragonLook);
     dragonCamera.x+=distance*.76;
     dragonCamera.y+=4.8;
@@ -1025,7 +1019,7 @@ if(!intro&&!walking){
     if(boss){
       chaseLook.set((hero.position.x+boss.x)*.5,hero.position.y+1.28+.57*groundFight.bossLift+2.57*groundFight.axeFraming+.54*groundFight.judgmentFraming,
         (hero.position.z+boss.z)*.5);
-      chaseLook.y+=.43*eclipseView-1.65*eclipseDive-.76*axeImpact;
+      chaseLook.y+=1.19*eclipseView-.52*eclipseDive-.76*axeImpact;
       chaseLook.x=T.MathUtils.lerp(chaseLook.x,boss.x,.55*axeRise);
       chaseLook.z=T.MathUtils.lerp(chaseLook.z,boss.z,.55*axeRise);
       chaseLook.y+=.72*axeRise;

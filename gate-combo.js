@@ -3,9 +3,10 @@ import {rearCarryMoves,rearCarryCombo} from './combat/afternoon-combo.js?v=lande
 
 const source=rearCarryMoves.Attack1;
 const ease=T.MathUtils.smoothstep;
+export const gateComboPace=.78;
 // Map the donor's seconds to the duel clock. Keep the two early dodge
 // windows, give the airborne turn room and shorten the return to guard.
-function clock(t){
+function originalClock(t){
   // Give the reversal a longer arc between the same contact windows.
   if(t<=1.14){
     const wind=ease(t,.65,.84);
@@ -16,15 +17,17 @@ function clock(t){
   if(t<=1.93)return T.MathUtils.lerp(1.14*.97,1.84,(t-1.14)/.79);
   return T.MathUtils.lerp(1.84,2.43,(t-1.93)/(source.duration-1.93));
 }
+const clock=t=>originalClock(t)*gateComboPace;
 export const gateCombo={
   ...source,duration:clock(source.duration),hits:source.hits.map(pair=>pair.map(clock)),
   phases:source.phases.map(clock),cancel:source.cancel.map(clock),
   // Cumulative travel in world units. Integrate differences so a hit pause
   // or a blocked step never builds up a jump in the next frame.
   travelAt(t){
-    return .54*ease(t,.10,.41)+.32*ease(t,.69,.94)+.70*ease(t,1.31,1.66);
+    const beatTime=t/gateComboPace;
+    return .54*ease(beatTime,.10,.41)+.32*ease(beatTime,.69,.94)+.70*ease(beatTime,1.31,1.66);
   },
-  takeoff:clock(1.39),landing:clock(1.78)
+  takeoff:clock(1.39),landing:clock(1.78),release:clock(source.hits.at(-1)[1])+.045
 };
 
 // Apply the same change of heading to the body, grip and elbow hints

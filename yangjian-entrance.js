@@ -1,6 +1,6 @@
 import {duelArena} from './gate-arena.js';
 import {yangjianSize} from './yangjian-moves.js?v=clinch1';
-import {createBossMotion,cloneSkinnedFighter} from './gate-enemy-motion.js?v=eclipse';
+import {createBossMotion} from './gate-enemy-motion.js?v=storm-god';
 import {makeYangjianWalkSource} from './yangjian-locomotion.js?v=footwork2';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
@@ -161,7 +161,7 @@ export function createYangjianEntrance(scene,renderer,reflection,caption){
     get ready(){return !!character},
     get failed(){return failed},
     get combat(){return character&&{actor,model:character.model,motion:character.motion,height:2.65*yangjianSize,
-      weapon:character.weapon,tip:character.tip,makeDouble:character.makeDouble}},
+      weapon:character.weapon,tip:character.tip}},
     engage(){fighting=true},
     land(origin){
       placeFloor(origin);
@@ -455,21 +455,13 @@ function assemble({scene:model,animations},spear,reflection,donor,walking){
   tip.name='杨戬刀尖';tip.position.x=.95;spear.add(tip);
   mount.add(spear);hand.add(mount);
   mixer.stopAllAction();
-  const double=cloneSkinnedFighter(model);
   const scale=1.55*yangjianSize;
   const motion=createBossMotion(model,donor,bones,mixer,idle,mount,walking,scale);
   // Share the combat stance through the landing and camera hand-off.
   idleAction=mixer.clipAction(motion.idle);
   idleHips=motion.idle.tracks.find(track=>track.name===rootTrack).createInterpolant();
   model.scale.setScalar(scale);
-  const rig={model,motion,pose,weapon:mount,tip,makeDouble(){
-    const actor=new T.Group();
-    actor.name='七十二变·杨戬化身';
-    actor.visible=false;
-    actor.add(double);
-    const weapon=double.getObjectByName(mount.name);
-    return {actor,model:double,weapon,tip:double.getObjectByName(tip.name),motion:motion.forDouble(double,weapon)};
-  },restoreEntrance(){
+  const rig={model,motion,pose,weapon:mount,tip,restoreEntrance(){
     motion.resetWind();
     mixer.stopAllAction();
     model.position.set(0,0,0);model.rotation.set(0,0,0);

@@ -89,7 +89,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
   <div class="rotate-device" aria-hidden="true"></div>
   <h2 id="landscape-title">请横过手机</h2>
   <p id="landscape-help">转至横屏即可继续游戏。若画面没有旋转，请关闭手机的竖屏锁定。</p>
-</dialog><canvas aria-label="花果山三维飞行场景"></canvas><div id="hurt-vignette" aria-hidden="true"></div><div id="yangjian-shot"><p id="yangjian-name" hidden aria-live="polite"><span>二郎显圣真君</span>杨戬</p><button id="skip-yangjian" type="button">跳过出场</button></div><div class="flight-bar" aria-label="飞行状态"><span id="hud"></span><button hidden id="pause">暂停</button></div><section id="panel"><small>FLIGHT OF WUKONG</small><h1 id="title">筋斗云</h1><p id="message">从如意金箍棒顶起飞，前往南天门。</p><p class="walk-help"><span class="walk-keys">WASD 或方向键长按 1 秒疾跑　·　Shift 立即疾跑　·　J / 左键三连，疾跑中扫挑　·　格挡、躲闪和重劈可在战斗设置中查看或改键　·　R 横扫千军　·　Q 踏云坠星　·　G 法天象地　·　F 七十二变·白龙吐焰　·　H 隐藏或显示界面</span><span class="walk-touch">左手拖动移动，拉远疾跑　·　右下角大按钮普攻，周围小按钮用于躲闪和释放技能</span></p><button id="muster" disabled>守军载入中…</button> <button id="start" disabled>模型载入中…</button><a class="practice-link" href="./combat.html">进入演武台</a></section><aside id="duel-hud" hidden><strong id="duel-name">杨戬</strong><span class="meter"><i id="duel-life"></i></span><span class="meter stance"><i id="duel-guard"></i></span><span id="duel-warning"></span></aside>
+</dialog><canvas aria-label="花果山三维飞行场景"></canvas><div id="hurt-vignette" aria-hidden="true"></div><div id="yangjian-shot"><p id="yangjian-name" hidden aria-live="polite"><span>二郎显圣真君</span>杨戬</p><button id="skip-yangjian" type="button">跳过出场</button></div><div class="flight-bar" aria-label="飞行状态"><span id="hud"></span><button hidden id="pause">暂停</button></div><section id="panel"><small>FLIGHT OF WUKONG</small><h1 id="title">筋斗云</h1><p id="message">从如意金箍棒顶起飞，前往南天门。</p><p class="walk-help"><span class="walk-keys">WASD 或方向键长按 1 秒疾跑　·　Shift 立即疾跑　·　J / 左键挥棍，连按接三连，疾跑中扫挑　·　格挡、躲闪和重劈可在战斗设置中查看或改键　·　R 横扫千军　·　Q 踏云坠星　·　G 法相天地　·　F 七十二变·白龙吐焰　·　H 隐藏或显示界面</span><span class="walk-touch">左手拖动移动，拉远疾跑　·　点普攻打一棍，连点接三连，打到一半可闪避</span></p><button id="muster" disabled>守军载入中…</button> <button id="start" disabled>模型载入中…</button><a class="practice-link" href="./combat.html">进入演武台</a></section><aside id="duel-hud" hidden><strong id="duel-name">杨戬</strong><span class="meter"><i id="duel-life"></i></span><span class="meter stance"><i id="duel-guard"></i></span><span id="duel-warning"></span></aside>
 
 <div class="mobile-fullscreen fullscreen-corner" hidden>
   <button type="button" data-fullscreen-toggle>全屏</button>
@@ -140,13 +140,13 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
       <h2 id="combo-guide">连招提示</h2>
       <dl class="keyboard-actions">
         <dt>挥棍命中</dt><dd><kbd data-action-key="heavy">K</kbd> 重劈</dd>
-        <dt>末击或重劈命中</dt><dd><kbd>R</kbd> 横扫千军，或 <kbd>Q</kbd> 踏云坠星</dd>
+        <dt>普攻或重劈命中</dt><dd>可接 <kbd>R</kbd> 横扫千军、<kbd>Q</kbd> 踏云坠星或 <kbd>G</kbd> 法相天地</dd>
         <dt>闪避收尾</dt><dd><kbd>J</kbd> 反挑</dd>
         <dt>格挡成功</dt><dd><kbd>J</kbd> 反击，或 <kbd data-action-key="block">L</kbd> 续挡</dd>
         <dt>兵器锁住角力时</dt><dd>按 <kbd>J</kbd>，分开后反击</dd>
       </dl>
       <dl class="touch-combos">
-        <dt>普攻末击命中</dt><dd>怒气足够时可接横扫千军或踏云坠星</dd>
+        <dt>普攻命中</dt><dd>怒气足够时可接横扫千军、踏云坠星或法相天地</dd>
         <dt>闪避收尾</dt><dd>点普攻接反挑</dd>
       </dl>
       <label class="battle-option"><input type="checkbox" id="show-combo-hints"> 战斗中显示实时连招提示</label>
@@ -157,7 +157,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
 <div id="feedback" aria-live="polite"></div>
 <div id="skill-buttons" role="group" aria-label="技能按钮">
   <button id="starfall" class="combat-skill" type="button" aria-keyshortcuts="Q" title="Q 踏云坠星"><span class="skill-icon" aria-hidden="true"></span><span>踏云坠星</span><span id="starfall-cooldown" class="skill-cooldown"></span></button>
-  <button id="great-sage" class="combat-skill" type="button" aria-keyshortcuts="G" title="G 法天象地"><span class="skill-icon" aria-hidden="true"></span><span>法天象地</span><span id="sage-cooldown" class="skill-cooldown"></span></button>
+  <button id="great-sage" class="combat-skill" type="button" aria-keyshortcuts="G" title="G 法相天地"><span class="skill-icon" aria-hidden="true"></span><span>法相天地</span><span id="sage-cooldown" class="skill-cooldown"></span></button>
   <button id="dragon-form" class="combat-skill" type="button" aria-keyshortcuts="F" title="F 七十二变·白龙吐焰"><span class="skill-icon" aria-hidden="true"></span><span>七十二变</span><span id="dragon-cooldown" class="skill-cooldown"></span></button>
   <button id="army-sweep" class="combat-skill" type="button" aria-keyshortcuts="R" title="R 横扫千军"><span class="skill-icon" aria-hidden="true"></span><span>横扫千军</span><span id="sweep-cooldown" class="skill-cooldown"></span></button>
 </div>
@@ -193,7 +193,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
     document.querySelector('.practice-link').href = new URL('combat.html', preview);
   } else {
     import('./mobile-fullscreen.js?v=1');
-    import('./flight.js?v=skill-rage').catch(error => {
+    import('./flight.js?v=light-chain').catch(error => {
       console.error(error);
       // The WebGL fallback already explains the issue and hides this button.
       if (startButton.hidden) return;

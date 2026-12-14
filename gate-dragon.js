@@ -2,7 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
 import {loadGpuTextures} from './gpu-textures.js';
 import {createDragonAura} from './gate-dragon-aura.js?v=long-scales';
-import {createDragonFire} from './gate-dragon-fire.js?v=white-flame';
+import {createDragonFire} from './gate-dragon-fire.js?v=auto-lock';
 
 export const dragonForm={
   label:'七十二变·白龙吐焰',
@@ -13,6 +13,11 @@ export const dragonForm={
   distance:7.2,
   flightSpeed:5.8,
   turnSpeed:6.2,
+  lockTurn:10,
+  pursuitSpeed:14.2,
+  breathDistance:3.7,
+  breathInterval:.54,
+  breathDamage:2,
   cooldown:16,
   hits:[],
   damage:5,
@@ -73,7 +78,7 @@ export function createGateDragon(scene,layer,densityMap,useEtc2){
     return load;
   }
 
-  function pose(hero,yaw,time){
+  function pose(hero,yaw,time,target=null,breathe=true){
     if(time===0)contactAt=-Infinity;
     const lift=ease(time,.25,.69)*(1-ease(time,2.75,dragonForm.restore));
     root.position.copy(hero.position);
@@ -82,7 +87,9 @@ export function createGateDragon(scene,layer,densityMap,useEtc2){
     root.scale.setScalar((.76+.24*ease(time,.14,.34))*
       (1-.32*ease(time,dragonForm.restore-.19,dragonForm.restore)));
     root.localToWorld(nose.copy(muzzle));
-    fire.pose(nose,yaw,time);
+    const pitch=target?T.MathUtils.clamp(Math.atan2(target.y-nose.y,
+      Math.hypot(target.x-nose.x,target.z-nose.z)),-.68,.52):undefined;
+    fire.pose(nose,yaw,time,pitch,breathe);
   }
 
   function animate(time){

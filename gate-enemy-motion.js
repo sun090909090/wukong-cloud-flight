@@ -471,13 +471,7 @@ export function createBossMotion(model,donor,sourceBones,mixer,idle,mount,walkin
         [...closed,...open,...open,...closed]));
     }
   }
-  const motion=playYangjianClips(model,mixer,combat,arms);
-  motion.forDouble=(copy,weapon)=>{
-    const copiedArms=makeYangjianArms(copy,humanoidBones(copy),weapon);
-    copy.scale.setScalar(scale);
-    return playYangjianClips(copy,new T.AnimationMixer(copy),combat,copiedArms);
-  };
-  return motion;
+  return playYangjianClips(model,mixer,combat,arms);
 }
 
 function playYangjianClips(model,mixer,combat,arms){

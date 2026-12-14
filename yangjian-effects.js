@@ -1,4 +1,4 @@
-import {createEclipse} from './yangjian-eclipse.js?v=mobile-1';
+import {createEclipse} from './yangjian-eclipse.js?v=storm-god';
 import {createArray} from './yangjian-array.js?v=celestial-seals';
 import * as T from 'three';
 import {createStormField} from './yangjian-storm-field.js?v=storm-wake';
@@ -36,8 +36,7 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
   const {lifetime,core}=trail.tune;
   const opaqueDepth={value:null},targetSize={value:new T.Vector2()};
   const depthUniforms={opaqueDepth,targetSize};
-  let sharedDepth;
-  const eclipse=floor===undefined?null:createEclipse(trail.emissionScene,depthUniforms,emission);
+  const eclipse=floor===undefined?null:createEclipse(scene,trail.emissionScene,depthUniforms,emission);
   const array=floor===undefined?null:createArray(trail.emissionScene,floor,depthUniforms,emission);
   const thunder=createThunder(trail.emissionScene,depthUniforms,emission);
   const light=new T.PointLight(0x81ccff,0,6.5,2);
@@ -180,12 +179,10 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
     eclipse,array,field,prepareTiger:spirits.prepareTiger,
     emissionScene:trail.emissionScene,
     tune:trail.tune,
-    get visible(){return eclipse?.active||array?.visible||judgment.root.visible||field.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)||sharedDepth?.visible},
-    shareDepth(effect){sharedDepth=effect},
+    get visible(){return eclipse?.active||array?.visible||judgment.root.visible||field.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)},
     trackDepth(depth,w,h){
       trail.trackDepth(depth,w,h);
       opaqueDepth.value=depth;targetSize.value.set(w,h);
-      sharedDepth?.trackDepth(depth,w,h);
     },
     trace:trail.trace,
     cast(id,g,camera,attack){
