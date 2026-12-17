@@ -4,12 +4,12 @@ import {duelArena} from './gate-arena.js';
 
 export const sealDuration=1.45;
 export const duel={life:144,guard:115,breakTime:2.4,breakBonus:1.5};
-const spells=new Set(['storm','tiger','tempest','bow','seal','hound','swords','vault','axe','twinstorm','judgment']);
-const spellCooldowns={seal:19,judgment:22,twinstorm:24,storm:14};
+const spells=new Set(['nova','storm','tiger','tempest','bow','seal','hound','swords','vault','axe','twinstorm','judgment']);
+const spellCooldowns={nova:21,seal:19,judgment:22,twinstorm:24,storm:14};
 const movingSpells=new Set(['tiger','vault','tempest','axe','twinstorm']);
 const threats=new Set(['Attack1','HeavyAttack','SweepingStrike','RushCombo','Counter']);
 const styles={
-  whirl:'ground',cleave:'ground',riptide:'flow',surge:'flip',breaker:'leap',slam:'leap',vault:'leap',
+  moonrise:'ground',skyfall:'flip',whirl:'ground',cleave:'ground',riptide:'flow',surge:'flip',breaker:'leap',slam:'leap',vault:'leap',
   axe:'leap',tempest:'leap',storm:'leap',slip:'side',glide:'side',shadow:'side',
   cross:'low',rebound:'airStep',dash:'rush',tiger:'rush',palm:'hand',riposte:'hand'
 };
@@ -142,7 +142,10 @@ export function answer(g,d,dx,dz,casting=false){
 // cannot generate a counter. The third real catch unlocks the original kick.
 export function guardExit(g,d){
   if(g.blocks>=3)return g.lunge>=1.84&&g.lunge<1.95&&d>3.35?'compose':null;
-  const timeout=g.blocks===0?.90:Math.min(1.84,g.lastBlock+(g.blocks===1?.50:.64));
+  // Press a nearby opening, but keep the guard up against an active string.
+  const close=d<=2.65&&!g.seen?.evading;
+  const wait=g.blocks===1?(close&&g.seen?.move!=='Attack1'?.37:.50):(close?.53:.64);
+  const timeout=g.blocks===0?.90:Math.min(1.84,g.lastBlock+wait);
   if(g.lunge<timeout)return null;
   if(!g.blocks||d>3.35||g.seen?.evading)return 'compose';
   if(g.blocks===1)return d<=2.65?'riposte':'glide';
@@ -202,7 +205,7 @@ export function chooseSpell(g,d,dx,dz,moves,transformed=false){
     ['bow',d>5?8:2],['vault',d<=5?6:3],['swords',lateral?9:4],['hound',retreat?8:2],
   ];
   if(!early)candidates.push(
-    ['storm',6],['tiger',retreat||d>4?8:5],['tempest',lateral?9:4],['axe',d<3?8:3],
+    ['nova',d>=3?10:6],['storm',6],['tiger',retreat||d>4?8:5],['tempest',lateral?9:4],['axe',d<3?8:3],
     ['seal',d<=moves.seal.range?7:2],['judgment',d>4?9:6],['twinstorm',d<=4?8:4]);
 
   // Cycle through the available repertoire. Use distance and movement to
@@ -255,6 +258,8 @@ export function chooseExchange(g,d,dx,dz){
     if(d>3.6)offer('rebound',g.enraged?(retreat?11:8):retreat?8:4);
   }
   if(d>=2.6&&!g.recent.includes('riptide'))offer('riptide',retreat||d>=3.6?9:6);
+  if(d<=3.18)offer('moonrise',lateral?9.5:8);
+  if(d>=2.75&&d<=5.25)offer('skyfall',retreat?10:8.8);
   // Break ties differently on a retry without sampling randomness per frame.
   const phase=7.31*g.rounds+2.4*g.attempt;
   for(let i=0;i<candidates.length;i++)candidates[i].score+=1.8*Math.sin(phase+4.51*i);

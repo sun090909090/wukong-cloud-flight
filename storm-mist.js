@@ -59,23 +59,24 @@ export function createImpactMist(layer,map){
         const puff=puffs[cursor++%puffs.length],side=i%2?1:-1,along=Math.floor(i/2)*.70;
         puff.start.set(tip.x+x*along,floor+.14,tip.z+z*along);
         puff.velocity.set(side*z*1.46+x*.39,.36+.17*(i%3),-side*x*1.46+z*.39);
-        puff.age=-along*.052;puff.life=.86+.05*(i%4);puff.size=.94;puff.jet=false;puff.cold=false;
+        puff.age=-along*.052;puff.life=.86+.05*(i%4);puff.size=.94;puff.jet=false;puff.cold=puff.radial=false;
         puff.mesh.position.copy(puff.start);
         puff.mesh.visible=true;puff.mesh.material.uniforms.opacity.value=0;
       }
     },
-    burst(origin,dx,dz,power,cold=false){
+    burst(origin,dx,dz,power,cold=false,radial=false){
       const angle=Math.atan2(dz,dx);
       for(let i=0;i<5;i++){
         const puff=puffs[cursor++%puffs.length];
         // Fine spray peels off the fast-moving centre of the burst. The
         // wider, slower lobes settle into the cloud bank after it passes.
-        const side=angle+(i-2)*.64;
-        puff.jet=i%2===1;puff.cold=cold;
+        const side=angle+(i-2)*(radial?1.257:.64);
+        puff.jet=i%2===1;puff.cold=cold;puff.radial=radial;
         puff.age=0;puff.life=puff.jet?.41+.03*i:.58+i*.08;
         puff.size=(puff.jet?.32:.49+.061*i)*power;
         puff.start.copy(origin);puff.start.y-=.16;
-        const speed=power*(puff.jet?2.36:1.52);
+        if(radial)puff.size*=puff.jet?1.8:1.5;
+        const speed=power*(puff.jet?2.36:1.52)*(radial?.73:1);
         puff.velocity.set(Math.cos(side)*speed,puff.jet?.79+.26*i:.09+.09*(i%3),Math.sin(side)*speed);
         puff.mesh.position.copy(origin);puff.mesh.visible=true;
         puff.mesh.scale.setScalar(.14);puff.mesh.material.uniforms.opacity.value=0;
@@ -93,7 +94,7 @@ export function createImpactMist(layer,map){
         const u=p.mesh.material.uniforms;
         u.clock.value=p.age*(p.jet?3.6:1.65);
         u.heat.value=(p.cold?-1:1)*(p.jet?2.42:1.38)*(1-T.MathUtils.smoothstep(t,.035,.49));
-        u.opacity.value=(p.jet?.36:.32)*T.MathUtils.smoothstep(t,0,.05)*(1-T.MathUtils.smoothstep(t,.21,1));
+        u.opacity.value=(p.radial?.21:p.jet?.36:.32)*T.MathUtils.smoothstep(t,0,.05)*(1-T.MathUtils.smoothstep(t,.21,1));
         p.mesh.visible=t<1;
       }
     },

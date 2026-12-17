@@ -783,6 +783,13 @@ const compositeFragment=`
   uniform float travel,stormScene,gateLight;
   uniform bool openingClouds;
   uniform float eclipseShade;
+  uniform vec4 eclipseCenter;
+  uniform vec2 eclipsePulse;
+  uniform vec4 eyeDisc;
+  uniform float eyeOpacity;
+  uniform vec4 sealArea;
+  uniform vec2 sealPulse;
+  uniform vec4 tempest,footprints[6];
   ${weatherGLSL}
   uniform float duel,slashBloom,slashPresent,bossBloom,bossPresent;
   ${depthGLSL}
@@ -869,12 +876,93 @@ const compositeFragment=`
     }
     vec3 result=background*(1.-clouds.a)+clouds.rgb;
     if(duelSky.x+duelSky.y>.001)result=lightBattlefield(result,surface,clouds.a);
+    // Camera-facing occultation behind the binding seal or star core.
+    // Match the emitting mesh in view space, respecting nearer silhouettes.
+    if(eyeOpacity>0.&&surface>=-eyeDisc.z){
+      vec2 ray=(invProj*vec4(coord*2.-1.,1.,1.)).xy;
+      float r=length(ray*(-eyeDisc.z)-eyeDisc.xy)/eyeDisc.w;
+      float mask=1.-smoothstep(.53,.97,r);
+      result=mix(result,result*vec3(.095,.033,.041)+vec3(.022,.004,.002),mask*eyeOpacity);
+    }
+    // Shade the cloud surface beneath the warning, leaving opaque actors
+    // and the center of the annular safe zone in their original light.
+    if(sealPulse.y>0.&&clouds.a>.01){
+      vec3 ray=mat3(camWorld)*(invProj*vec4(coord*2.-1.,1.,1.)).xyz;
+      float z=(camWorld[3].y-sealArea.y)/max(.001,-ray.y);
+      if(z>0.&&z<surface+.16){
+        float r=length(camWorld[3].xz+ray.xz*z-sealArea.xz)/sealArea.w;
+        float band=(1.-smoothstep(.98,1.29,r))*smoothstep(sealPulse.x-.11,sealPulse.x+.015,r);
+        float cover=band*sealPulse.y*clouds.a;
+        if(sealPulse.x>0.){
+          vec3 tint=vec3(.052,.15,.27);
+          result=mix(result,result*tint+.018*tint,cover*.93);
+        }else{
+          float core=1.-smoothstep(.12,1.,r);
+          vec3 amber=result*vec3(.85,.38,.16)+vec3(.18,.046,.008)+core*vec3(.18,.085,.022);
+          result=mix(result,amber,cover*.78);
+        }
+      }
+    }
+    if(tempest.x>0.){
+      // Let the sky and mist lose their warm fill during the windup.
+      // Keep nearby opaque armor and the red cape in the key light.
+      float air=max(clouds.a,smoothstep(15.,32.,surface));
+      float luma=dot(result,vec3(.213,.715,.072));
+      vec3 bank=mix(result,luma*vec3(.36,.64,1.08),.76);
+      result=mix(result,bank*(.18+.19*smoothstep(.25,1.5,luma)),tempest.x*air);
+      if(tempest.w>=0.&&clouds.a>.01){
+        // Intersect the view ray with the strike plane in eye-depth units.
+        vec3 ray=mat3(camWorld)*(invProj*vec4(coord*2.-1.,1.,1.)).xyz;
+        float z=(camWorld[3].y-tempest.y)/max(.001,-ray.y);
+        if(z>0.&&z<min(36.,surface+.45)){
+          vec2 hit=camWorld[3].xz+ray.xz*z;
+          float scatter=0.,wake=0.;
+          for(int i=0;i<6;i++){
+            if(float(i)>=tempest.z)break;
+            vec4 site=footprints[i];
+            float age=tempest.w-site.w;
+            if(age<0.)continue;
+            vec2 d=(hit-site.xy)/site.z;
+            float r2=dot(d,d);
+            if(r2>9.)continue;
+            float r=sqrt(r2);
+            float front=.12+1.78*(1.-exp(-age*5.));
+            float delta=(r-front)*5.;
+            wake+=exp(-delta*delta)*(1.-smoothstep(.06,.52,age));
+            scatter+=exp(-1.18*r2-6.*age)*(i==0?1.:.62);
+          }
+          float textureLight=.34+.66*smoothstep(.08,1.15,luma);
+          result*=1.-.42*min(wake,1.)*clouds.a;
+          result+=vec3(.085,.44,1.28)*scatter*textureLight*clouds.a;
+        }
+      }
+    }
     if(eclipseShade>0.){
       float mistOrSky=max(clouds.a,smoothstep(19.,34.,surface));
       float dusk=mix(.44,.975,mistOrSky);
       float light=dot(result,vec3(.213,.715,.072));
       vec3 night=light*vec3(.13,.245,.425)+vec3(.003,.010,.021);
       result=mix(result,night,eclipseShade*dusk);
+      if(eclipseCenter.w>0.){
+        // Reflected lightning rolls across the distant army and cloud banks.
+        float core=eclipsePulse.x,ring=eclipsePulse.y;
+        float flash=exp(-abs(core)*9.)+.83*exp(-abs(ring)*7.);
+        result+=vec3(.19,.46,.86)*flash*mistOrSky*(.14+.56*light);
+        vec3 ray=mat3(camWorld)*(invProj*vec4(coord*2.-1.,1.,1.)).xyz;
+        float z=(camWorld[3].y-eclipseCenter.y)/max(.001,-ray.y);
+        if(clouds.a>.01&&z>0.&&z<surface+.12){
+          vec2 p=camWorld[3].xz+ray.xz*z-eclipseCenter.xz;
+          float r=length(p),a=atan(p.y,p.x+.0001);
+          float curl=6.*a+1.37*r+5.*core+.56*sin(4.*a+.79*r);
+          float strands=pow(.5+.5*cos(curl),5.)*(.66+.34*cos(17.*a+r));
+          float pull=smoothstep(1.4,4.,r)*(1.-smoothstep(7.,15.,r))*(1.-smoothstep(-.2,.48,core));
+          float t=ring>=0.?ring:core;
+          float edge=r-16.*max(t,0.)+.36*sin(7.*a)+.24*sin(13.*a);
+          float wave=exp(-abs(edge)*1.6)*smoothstep(0.,.12,t)*(1.-smoothstep(.45,.96,t));
+          vec3 crest=ring>=0.?vec3(.34,.68,1.):vec3(1.,.55,.17);
+          result+=(vec3(.09,.38,.81)*pull*strands+crest*wave)*clouds.a*eclipseShade*(.19+.53*light);
+        }
+      }
     }
     if(slashPresent>.5){
       // The cloud pass marches to opaque depth. Restore the local trail where
@@ -916,7 +1004,11 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
   const bufferSize=new T.Vector2();
   let emissionTarget,bossTarget;
   const slashEmission={value:null},slashBloom={value:0},slashPresent={value:0},slashTexel={value:new T.Vector2()};
-  const eclipseShade={value:0};
+  const eyeDisc={value:new T.Vector4()},eyeOpacity={value:0};
+  const sealArea={value:new T.Vector4()},sealPulse={value:new T.Vector2()};
+  const eclipseCenter={value:new T.Vector4(0,0,0,0)},eclipsePulse={value:new T.Vector2()};
+  const eclipseShade={value:0},tempest={value:new T.Vector4()};
+  const footprints={value:Array.from({length:6},()=>new T.Vector4())};
   const bossEmission={value:null},bossBloom={value:0},bossPresent={value:0};
   const common={
     duelSky:{value:weather?.sky??new T.Vector4(0,0,0,0)},
@@ -1030,7 +1122,7 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
   const compositeMaterial=new T.ShaderMaterial({
     uniforms:{...common,invProj:uniforms.invProj,camWorld:uniforms.camWorld,slashMask:{value:slashTiles.texture},bossMask:{value:bossTiles.texture},
       stormScene:{value:terrain?1:0},openingClouds:{value:false},sceneMap:{value:beauty.texture},cloudMap:{value:clouds.texture},
-      slashEmission,slashBloom,slashPresent,slashTexel,bossEmission,bossBloom,bossPresent,eclipseShade},
+      slashEmission,slashBloom,slashPresent,slashTexel,bossEmission,bossBloom,bossPresent,eclipseShade,eclipseCenter,eclipsePulse,tempest,footprints,sealArea,sealPulse,eyeDisc,eyeOpacity},
     vertexShader:screenVertex,fragmentShader:compositeFragment,depthTest:false,depthWrite:false
   });
   const film=terrain?createGateFilm(renderer,screenVertex,depth,common,type):null;
@@ -1199,7 +1291,30 @@ export function createCloudRenderer(renderer,{terrain=false,middle=true,foregrou
       emissionTarget=renderEmission(slash,camera,emissionTarget);
       slashEmission.value=emissionTarget.texture;slashBloom.value=slash.tune.bloom;
     }
-    eclipseShade.value=boss?.eclipse?.shade??0;
+    eclipseShade.value=Math.max(boss?.eclipse?.shade??0,boss?.novaShade??0);
+    const eclipse=boss?.eclipse;
+    eclipseCenter.value.w=0;
+    if(eclipse?.active&&eclipse.pulse){
+      const {x,y,z}=eclipse.target;
+      eclipseCenter.value.set(x,y,z,1);
+      eclipsePulse.value.copy(eclipse.pulse);
+    }
+    const disc=boss?.eyeBackdrop;
+    eyeOpacity.value=disc?.opacity??0;
+    if(disc){
+      const {x,y,z}=disc.center;
+      eyeDisc.value.set(x,y,z,1).applyMatrix4(camera.matrixWorldInverse);
+      eyeDisc.value.w=disc.radius;
+    }
+    if(boss?.array?.visible){
+      sealArea.value.copy(boss.array.footprint);
+      sealPulse.value.copy(boss.array.pulse);
+    }else sealPulse.value.set(0,0);
+    tempest.value.set(0,0,0,0);
+    if(boss?.field?.active){
+      boss.field.atmosphere(tempest.value);
+      footprints.value=boss.field.footprints;
+    }
     bossPresent.value=boss?.visible?1:0;
     if(bossPresent.value){
       bossTarget=renderEmission(boss,camera,bossTarget);

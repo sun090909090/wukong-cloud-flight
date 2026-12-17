@@ -1,4 +1,4 @@
-import {createSeal} from './yangjian-seal.js';
+import {createSeal} from './yangjian-seal.js?v=eye-light';
 import * as T from 'three';
 
 const {smoothstep:ease,lerp}=T.MathUtils;
@@ -95,7 +95,7 @@ export function createLightningStrokes(layer,depth,emission,name,capacity,storm=
     state^=state<<13;state^=state>>>17;state^=state<<5;
     return (state>>>0)/4294967296;
   }
-  function channel(p,q,n,width,power,color,depth,forks){
+  function channel(p,q,n,width,power,color,depth,forks,reveal){
     const path=paths[depth],len=p.distanceTo(q);
     if(len<.008||count>=capacity||power<.05)return;
     along.subVectors(q,p).normalize();
@@ -116,7 +116,10 @@ export function createLightningStrokes(layer,depth,emission,name,capacity,storm=
     for(let i=1;i<=n&&count<capacity;i++){
       const t=i/n,fade=depth?1-.83*t:1-.12*t;
       const first=count*4;
-      line(path[i-1],path[i],width*fade*(storm?.68+.57*random():.88+.23*random()),color,power*fade,.95,true);
+      // Consume the same random sequence even for hidden segments so forks stay fixed.
+      const thickness=width*fade*(storm?.68+.57*random():.88+.23*random());
+      if(t>reveal)continue;
+      line(path[i-1],path[i],thickness,color,power*fade,.95,true);
       if(first===count*4)continue;
       if(prior>=0){
         const flip=lastSide.dot(side)<0?1:0;
@@ -132,16 +135,16 @@ export function createLightningStrokes(layer,depth,emission,name,capacity,storm=
         .addScaledVector(across,reach*(j%2?-.73:.73))
         .addScaledVector(normal,reach*(random()-.5));
       // Reconstruct the parent basis after the child scribes its channel.
-      channel(path[k],tip,depth?8:16,width*(storm?.38:.64),power*(storm?.62:.87),color,depth+1,!depth&&reach>1?1:0);
+      channel(path[k],tip,depth?8:16,width*(storm?.38:.64),power*(storm?.62:.87),color,depth+1,!depth&&reach>1?1:0,reveal>=1?1:(reveal-k/n)*len/reach);
       along.subVectors(q,p).normalize();across.crossVectors(along,view).normalize();
       normal.crossVectors(along,across);
     }
   }
-  function bolt(p,q,seed,width,power,color=gold,join=false,detail=1){
+  function bolt(p,q,seed,width,power,color=gold,join=false,detail=1,reveal=1){
     state=(Math.floor(seed*100003)^0x71c3d9ab)>>>0;
     const len=p.distanceTo(q),long=len>3.1;
     channel(p,q,long?(detail>1?64:32):16,width*1.23,power,color,0,
-      long?(storm?3:join?5:3):len>1.4?1:0);
+      long?(storm?3:join?5:3):len>1.4?1:0,reveal);
   }
   function finish(){
     strokes.visible=count>0;
@@ -251,7 +254,7 @@ export function createThunder(layer,depth,emission){
   // Fixed to the victim, independent of the caster's recovery or interruption.
   const residual=createLightningStrokes(layer,depth,emission,'定身术·金缕',160);
   const prison=residual.strokes;
-  const bind=createSeal(layer,depth,emission,residual);
+  const seal=createSeal(layer,depth,emission,residual);
 
   const hand=v(),pull=v(),facing=v(),lateral=v();
   function bow(g,t){
@@ -675,5 +678,5 @@ export function createThunder(layer,depth,emission){
     }
     finish();
   }
-  return {cast,bind,hide(){strokes.visible=false},get visible(){return strokes.visible||prison.visible}};
+  return {cast,bind:seal.bind,seal,hide(){strokes.visible=false},get visible(){return strokes.visible||prison.visible}};
 }

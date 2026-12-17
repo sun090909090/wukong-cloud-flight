@@ -1,17 +1,19 @@
+import {soloDuration} from './gate-solo.js?v=arc2';
 import {createComet,createSunGate} from './flight-radiance.js';
-import {enableDuelSound} from './duel-sound.js?v=storm-wake';
+import {enableDuelSound,sound,flightWind,bindSoundButton} from './duel-sound.js?v=audio3';
 import {createDescent,flightShot} from './gate-descent.js?v=comet';
 import {makeSkyPose} from './flight-pose.js?v=comet';
 import {mistLobe} from './storm-mist.js?v=fall';
 import {sweepingStrike} from './sweeping-strike.js?v=skill-links';
 import {gateWalkSpeed,gateWalkStride,gateRunSpeed,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
-import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=character-surfaces';
-import {createGateSkirmish,maxRage,skillRageCost,sageName} from './gate-skirmish.js?v=arena-lightning';
-import {createBattleControls} from './battle-controls.js?v=mobile-1';
+import {gateRigAssets,createGateFighter} from './gate-fighter.js?v=recall-step';
+import {createGateSkirmish,maxRage,skillRageCost,sageName} from './gate-skirmish.js?v=audio3';
+import {createBattleControls} from './battle-controls.js?v=return-1';
 import {makeArrivalWalk,makeWalkPose} from './arrival-walk.js?v=arena';
 import {bendCape as applyCapeBend} from './cape-bend.js?v=character-surfaces';
+import {frameShowcase,frameExchange} from './gate-showcase.js?v=arc2';
 import {createDuelWeather} from './duel-weather.js';
-import {createCloudRenderer} from './cloud-rendering.js?v=sage-volume';
+import {createCloudRenderer} from './cloud-rendering.js?v=gold-light1';
 import * as T from 'three';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js?v=character-surfaces';
@@ -20,7 +22,7 @@ import { createOpening } from './opening.js?v=duel-weather';
 import { OBJLoader } from './vendor/addons/loaders/OBJLoader.js';
 import { createFlightCombat } from './flight-combat.js?v=fall';
 import { ascent,confrontation,encounterDistance } from './heaven-gate.js';
-import {createYangjianEntrance} from './yangjian-entrance.js?v=character-surfaces';
+import {createYangjianEntrance} from './yangjian-entrance.js?v=nova';
 const el=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})}catch(error){el('message').textContent='当前浏览器无法启动 WebGL，请开启硬件加速后重新打开。';el('start').hidden=true;throw error}
@@ -106,6 +108,7 @@ const duelHud=el('duel-hud');
 const dragonButton=el('dragon-form');
 const comboHint=el('combo-hint'),heavyButton=el('heavy-strike');
 const skillButtons=[
+  {button:el('return-staff'),get key(){return actionControls.label('recall')},kind:'recall',name:'回天棍',timer:el('recall-cooldown')},
   {button:el('starfall'),key:'Q',kind:'starfall',name:'踏云坠星',timer:el('starfall-cooldown')},
   {button:el('great-sage'),key:'G',kind:'sage',name:sageName,timer:el('sage-cooldown')},
   {button:el('army-sweep'),key:'R',kind:'ultimate',name:'横扫千军',timer:el('sweep-cooldown')},
@@ -123,8 +126,9 @@ function showOpponent(){
   el('duel-life').style.transform='scaleX('+state.life+')';
   el('duel-guard').style.transform='scaleX('+state.guard+')';
 }
+bindSoundButton(el('sound-toggle'));
 function wakeSound(){
-  if(mode==='encounter'||mode==='yangjian')enableDuelSound();
+  enableDuelSound();
 }
 window.addEventListener('pointerdown',wakeSound);
 window.addEventListener('keydown',wakeSound);
@@ -136,7 +140,7 @@ function syncFightUI(force=false){
   if(!active)document.body.classList.remove('clean-view');
   const dragonCooldown=groundFight.dragonCooldown;
   const sageCooldown=groundFight.sageCooldown,sweepCooldown=groundFight.sweepCooldown;
-  const dragonActive=groundFight.dragonActive;
+  const dragonActive=groundFight.dragonActive||groundFight.recallActive;
   const hud=active?groundFight.playerHud:null;
   const combo=actionControls.showComboHints&&hud?hud.combo
     .filter(([shortcut])=>!touchPointer.matches||(shortcut!=='heavy'&&shortcut!=='block'))
@@ -146,7 +150,7 @@ function syncFightUI(force=false){
       return `${actionControls.label(shortcut)??shortcut} ${text}`;
     }).join(' · '):'';
   const stance=active&&groundFight.opponent?Math.ceil(groundFight.opponent.guard*100):null;
-  const key=[state,stance,dragonCooldown,sageCooldown,sweepCooldown,dragonActive,hud?.health,hud?.rage,combo,hud?.canHeavy,
+  const key=[state,stance,groundFight.recallCooldown,actionControls.label('recall'),dragonCooldown,sageCooldown,sweepCooldown,dragonActive,hud?.health,hud?.rage,combo,hud?.canHeavy,
     hud?.enemyName,hud?.enemiesLeft,hud?.action,groundReady,groundFailed,Boolean(bossLoading),bossFailed].join('|');
   if(!force&&lastFightUI===key)return;
   lastFightUI=key;
@@ -172,7 +176,7 @@ function syncFightUI(force=false){
   el('block').disabled=dragonActive;
   heavyButton.disabled=!hud?.canHeavy;
   strikeButton.hidden=true;
-  const cooldowns={sage:sageCooldown,ultimate:sweepCooldown,dragon:dragonCooldown,starfall:0};
+  const cooldowns={recall:groundFight.recallCooldown,sage:sageCooldown,ultimate:sweepCooldown,dragon:dragonCooldown,starfall:0};
   for(const {button,timer,key,name,kind} of skillButtons){
     const cooldown=cooldowns[kind],cost=skillRageCost(kind);
     const lacksRage=(hud?.rage??0)<cost;
@@ -471,8 +475,8 @@ function prepareFlight(){
     }).catch(error=>console.warn('飞行预热失败',error));
     await Promise.race([warm,new Promise(resolve=>setTimeout(resolve,3000))]);
     button.disabled=false;
-    message.textContent='从如意金箍棒顶起飞，前往南天门。';
-    button.textContent='跃入云海　→';
+    message.textContent='';
+    button.textContent='跃入云海';
   }).finally(()=>{flightPreparation=null});
 }
 prepareFlight();
@@ -493,6 +497,7 @@ for(let i=0;i<ringCount;i++){
   gates.push(ring);
 }
 const chasePosition=new T.Vector3(),chaseLook=new T.Vector3(),chaseCamera=new T.PerspectiveCamera();
+const cameraRight=new T.Vector3();
 const dragonLook=new T.Vector3(),dragonCamera=new T.Vector3();
 const keys=new Set();let mode='intro',dist=0,x=0,y=3,vx=0,vy=0,score=0,crushed=0,lives=3,age=0,windTime=0,msgTime=0,drag=null,launch=0,previous=performance.now();
 
@@ -537,14 +542,18 @@ function play(){
     reset();
   }
   document.body.classList.remove('encounter');
+  enableDuelSound();flightWind(true);sound('sweep');
   mode='play';document.body.classList.add('flying');el('panel').hidden=true;el('pause').hidden=strikeButton.hidden=false;hud()
 }
 function stop(next){
+  flightWind(false);
+  if(next==='over')sound('lost');
   mode=next;clearControls();
   document.body.classList.toggle('encounter',next==='encounter');
   el('panel').hidden=false;el('pause').hidden=strikeButton.hidden=true;
   el('title').textContent={paused:'云间小憩',encounter:'南天门前',over:'跌落云端'}[next];
   el('message').textContent='飞行 '+Math.floor(dist)+' 丈　·　穿过 '+score+' 道金环　·　击碎 '+crushed+' 块飞石';
+  showcaseButton.style.display=exchangeButton.style.display='';
   el('start').textContent=next==='paused'?'继续飞行　→':'再飞一次　→';
   if(next==='encounter'){airCombat.reset();syncFightUI(true)}
 }
@@ -593,8 +602,78 @@ function reachGate(){
 }
 el('start').onclick=play;el('pause').onclick=()=>stop('paused');onblur=()=>{clearControls();if(mode==='play')stop('paused')};
 el('skip-yangjian').onclick=()=>{if(mode==='yangjian')finishBossEntrance()};
+let showcaseTime=null;
+const showcaseButton=el('showcase');
+const exchangeButton=el('close-duel');
+let closeExchange=false;
+showcaseButton.onclick=()=>playShowcase(false);
+exchangeButton.onclick=()=>playShowcase(true);
+async function playShowcase(close){
+  closeExchange=close;
+  exchangeButton.disabled=true;
+  enableDuelSound();
+  showcaseButton.disabled=true;
+  showcaseButton.textContent='正在载入决战…';
+  const start=el('start');
+  start.disabled=true;
+  try{
+    await flightPreparation;
+    start.disabled=true;
+    await Promise.all([groundLoading,descent.load(),yangjian.prepare(),opening.prepareLaunchPoint()]);
+    if(!groundReady||!yangjian.ready)throw Error('角色载入失败');
+    if(mode==='intro')play();
+    else if(mode==='encounter'){reset();weather.reset()}
+    else return;
+    dist=encounterDistance;launch=launchDuration;dive=touchdown=1;
+    y=16.76-routeHeight(dist)+.34;
+    for(const gate of gates)gate.visible=false;
+    stop('encounter');
+    stepFrame(1/60,false);
+    yangjian.land(hero.position);
+    yangjian.combat.actor.position.z=hero.position.z-(close?2.65:5.75);
+    yangjian.combat.actor.position.x=hero.position.x;
+    groundFight.beginBoss(yangjian.combat,true);
+    yangjian.engage();
+    document.body.classList.add('clean-view');
+    syncFightUI(true);
+    showcaseTime=0;
+    previous=performance.now();
+  }catch(error){
+    console.error(error);
+    el('message').textContent='演出载入失败，请重试。';
+  }finally{
+    showcaseButton.textContent='观看南天门决战';
+    start.disabled=showcaseButton.disabled=exchangeButton.disabled=false;
+  }
+}
+function updateShowcase(dt){
+  const before=showcaseTime;
+  showcaseTime+=dt;
+  const crosses=t=>before<t&&showcaseTime>=t;
+  if(closeExchange){
+    if(crosses(.24))groundFight.startCloseExchange(hero,walk);
+    if(crosses(1.10))groundFight.attack(hero,walk,'heavy');
+    if(crosses(3.28))groundFight.attack(hero,walk,'light');
+    if(crosses(4.71+soloDuration))groundFight.attack(hero,walk,'ultimate');
+    if(showcaseTime>=6.53+soloDuration)finishShowcase();
+    return;
+  }
+  if(crosses(.46))groundFight.startShowcaseSpell();
+  if(crosses(2.82))groundFight.evade(hero,walk,0,1,true);
+  if(crosses(5.62))groundFight.attack(hero,walk,'ultimate');
+  if(showcaseTime>=7.62)finishShowcase();
+}
+function finishShowcase(){
+  showcaseTime=null;
+  groundFight.reset();yangjian.reset();clearControls();
+  syncFightUI(true);
+  el('title').textContent='南天门决战';
+  showcaseButton.style.display=exchangeButton.style.display='inline-block';
+}
+
 function attack(kind='light'){
-  if(mode==='play'&&kind==='light'&&dive<.245)airCombat.attack();
+  if(showcaseTime!==null)return;
+  if(mode==='play'&&kind==='light'&&dive<.245)airCombat.attack()&&sound('swing');
   if(mode==='encounter'){
     if(groundFight.phase==='waiting')muster.click();
     groundFight.attack(hero,walk,kind);
@@ -617,6 +696,7 @@ document.addEventListener('webkitfullscreenchange',clearControls);
 new MutationObserver(()=>{if(landscapeNotice.open)clearControls()})
   .observe(landscapeNotice,{attributes:true,attributeFilter:['open']});
 function readGroundInput(elapsed=0){
+  if(showcaseTime!==null){input.right=input.forward=0;input.sprint=false;return}
   const right=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
   const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
   input.right=right+(drag?.wx||0);
@@ -630,6 +710,7 @@ function readGroundInput(elapsed=0){
   }
 }
 function dodge(){
+  if(showcaseTime!==null)return;
   readGroundInput();
   groundFight.evade(hero,walk,input.right,input.forward,input.sprint);
 }
@@ -649,6 +730,7 @@ bindSkillButton('block',()=>attack('block'));
 bindSkillButton('evade',dodge);
 bindSkillButton('army-sweep',()=>attack('ultimate'));
 bindSkillButton('great-sage',()=>attack('sage'));
+bindSkillButton('return-staff',()=>attack('recall'));
 bindSkillButton('starfall',()=>attack('starfall'));
 bindSkillButton('heavy-strike',()=>attack('heavy'));
 bindSkillButton('dragon-form',()=>attack('dragon'));
@@ -660,6 +742,10 @@ document.addEventListener('pointerdown',event=>{
 });
 canvas.addEventListener('contextmenu',e=>{if(mode==='encounter'&&groundFight.phase==='active')e.preventDefault()});
 onkeydown=e=>{
+  if(showcaseTime!==null){
+    if(e.key==='Escape')finishShowcase();
+    return;
+  }
   if(battleSettings.open){
     if(actionControls.capture(e))return;
     if(e.key==='Escape'){
@@ -766,6 +852,7 @@ function update(dt){
     dive=Math.min(1,elapsed/dropSeconds);
     dist=encounterDistance-(encounterDistance-65)*(1-dive)**1.42;
     afterLanding=Math.max(0,elapsed-dropSeconds);
+    if(!touchdown&&afterLanding>1.08){flightWind(false);sound('hit')}
     touchdown=clamp((afterLanding-1.08)/.86,0,1);
   }
   strikeButton.hidden=dive>=.245;
@@ -774,8 +861,8 @@ function update(dt){
     p.position.z=dist-(p.userData.id+1)*32;
     if(p.visible&&old<0&&p.position.z>=0){
       const altitude=y+routeHeight(dist);
-      if(Math.hypot(x-p.position.x,altitude-p.position.y)<2.5){score++;signal('穿环 +1')}
-      else if(Math.hypot(x-p.position.x-5,altitude-p.position.y+.5)<2.35){lives--;signal('撞上雷云');if(!lives)stop('over')}
+      if(Math.hypot(x-p.position.x,altitude-p.position.y)<2.5){score++;sound('ring');signal('穿环 +1')}
+      else if(Math.hypot(x-p.position.x-5,altitude-p.position.y+.5)<2.35){lives--;sound('thunder');signal('撞上雷云');if(!lives)stop('over')}
     }
     const presence=smootherstep(p.position.z,-29,-21)*(1-smootherstep(p.position.z,.5,4));
     // Keep the ring's crossing tests live outside its visible interval.
@@ -818,12 +905,19 @@ function frame(now){
     // Time the hold once per real frame, even when physics needs substeps.
     if(mode==='encounter')readGroundInput(elapsed);
     const duration=Math.min(elapsed,(mode==='intro'||frozen) ? .05 : .10);
-    const count=duration>.05?2:1;
+    const count=showcaseTime!==null&&closeExchange?Math.max(1,Math.ceil(duration*60)):duration>.05?2:1;
     for(let i=0;i<count;i++)stepFrame(duration/count,i===count-1);
   }
   requestAnimationFrame(frame);
 }
 function stepFrame(dt,draw){
+  if(showcaseTime!==null){
+    if(closeExchange){
+      const t=showcaseTime;
+      if((t>.48&&t<.92)||(t>1.5&&t<1.84)||(t>5.18+soloDuration&&t<5.51+soloDuration))dt*=.52;
+    }else if(showcaseTime>6.12&&showcaseTime<6.53)dt*=.48;
+    updateShowcase(dt);
+  }
 if(mode==='yangjian'||mode==='battle'){
   weather.reset();
   windTime+=dt;
@@ -841,12 +935,13 @@ const walking=mode==='encounter';
 if(walking){
   const planting=groundFight.attacking;
   const dueling=groundFight.phase==='active';
-  walk.running=dueling&&input.sprint&&Math.hypot(input.right,input.forward)>.1;
+  const chase=groundFight.recallPursuit(hero,input);
+  walk.running=groundFight.recallActive?Boolean(chase):dueling&&input.sprint&&Math.hypot(input.right,input.forward)>.1;
   walk.accel=clamp(walk.accel+(walk.running?dt:-dt)/.17,0,1);
   const blend=T.MathUtils.smoothstep(walk.accel,0,1);
   const speed=T.MathUtils.lerp(gateWalkSpeed,gateRunSpeed,blend);
   const stride=T.MathUtils.lerp(gateWalkStride,gateRunStride,blend);
-  walk.move(planting?0:input.right,planting?0:input.forward,
+  walk.move(chase?chase.x:planting?0:input.right,chase?-chase.z:planting?0:input.forward,
     dt,dueling?speed:undefined,dueling?stride:undefined,groundFight.arena);
 }
 const approach=confrontation(dist);
@@ -892,6 +987,8 @@ if(mode==='play'){
   const {crushed:broken,hits,warning}=airCombat.step(dt,dist,bodyCenter,staffTip,staffHeel);
   descent.update(dt,camera,hero,staffTip,staffHeel,dist,launch,dive,afterLanding,airCombat.swingTime,broken,airCombat.contact);
   crushed+=broken;
+  if(broken)sound('rock');
+  if(hits)sound('hit');
   if(hits){lives=Math.max(0,lives-hits);signal('被飞石击中');if(!lives)stop('over');}
   else if(broken)signal(broken===1?'击碎飞石！':'击碎飞石 ×'+broken);
   else if(warning)signal('飞石靠近 · 准备挥棍');
@@ -1049,13 +1146,23 @@ if(!intro&&!walking){
   }
   chaseLook.y+=starLift*.75;
   if(dragonFraming)chaseLook.lerp(dragonLook,dragonFraming);
-  if(dueling)chaseLook.x+=groundFight.shake*2;
+  if(dueling){
+    const recording=groundFight.cleanView;
+    const kick=groundFight.shake*(recording?.90:1.6);
+    cameraRight.set(1,0,0).applyQuaternion(camera.quaternion);
+    chaseLook.addScaledVector(cameraRight,kick);
+    chaseLook.y-=groundFight.impactDip*(recording?.64:1);
+  }
   chaseCamera.position.copy(camera.position);
   chaseCamera.lookAt(chaseLook);
   if(counterShot)chaseCamera.rotateZ(.105*(1-turn)-.035);
   else if(overhead>0)chaseCamera.rotateZ(.071*overhead);
   camera.quaternion.slerp(chaseCamera.quaternion,cameraBlend);
   if(dueling)groundFight.sageCamera(camera,hero);
+  if(showcaseTime!==null&&boss){
+    if(closeExchange)frameExchange(camera,hero.position,boss,showcaseTime);
+    else frameShowcase(camera,hero,boss,showcaseTime);
+  }
 }
 comet(camera,hero,launch,dist);
 if(!draw&&!(mode==='play'&&afterLanding>=arrivalHold))return;

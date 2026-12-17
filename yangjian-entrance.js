@@ -1,7 +1,7 @@
 import {finishYangjian} from './lookdev.js?v=character-surfaces';
 import {duelArena} from './gate-arena.js';
-import {yangjianSize} from './yangjian-moves.js?v=clinch1';
-import {createBossMotion} from './gate-enemy-motion.js?v=storm-god';
+import {yangjianSize} from './yangjian-moves.js?v=nova';
+import {createBossMotion} from './gate-enemy-motion.js?v=nova';
 import {makeYangjianWalkSource} from './yangjian-locomotion.js?v=footwork2';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';

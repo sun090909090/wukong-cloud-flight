@@ -1,9 +1,9 @@
 import * as T from 'three';
 import {cloneSkinnedFighter} from './gate-enemy-motion.js?v=storm-god';
-import {createLightningStrokes,discharge} from './yangjian-thunder.js?v=gold-seal';
+import {createLightningStrokes,discharge} from './yangjian-thunder.js?v=downstroke';
 
 export const eclipse = {
-  lock:1.12, coreHit:2.52, ringHit:4.28, duration:5.52,
+  lock:1.12, coreHit:2.52, chaseEnd:3.36, ringHit:4.28, duration:5.52,
   core:3.2, outer:8.6
 };
 
@@ -23,9 +23,17 @@ export function createEclipse(scene,layer,depth,emission){
   apparition.visible=false;
   scene.add(apparition);
   const stone=new T.MeshLambertMaterial({
-    color:0x426083,emissive:0x2e465e,transparent:true,opacity:0,depthWrite:false
+    color:0x426083,emissive:0x456185,transparent:true,opacity:0,depthWrite:true
   });
-  let idol;
+  // Grazing light defines the silhouette through the storm bank.
+  stone.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float rim=pow(1.-abs(dot(normalize(vViewPosition),normal)),2.);
+      outgoingLight+=vec3(1.,.52,.15)*rim*1.65+vec3(.06,.16,.34);
+      #include <opaque_fragment>`);
+  };
+  let idol,head,restHead;
+  const tilt=new T.Quaternion(),nodAxis=new T.Vector3(1,0,0);
   const behind=new T.Vector3();
   const uniforms={
     ...depth,age:{value:0},openEye:{value:0},power:{value:0},
@@ -73,9 +81,23 @@ export function createEclipse(scene,layer,depth,emission){
     void main(){
       float r=length(p),a=atan(p.y,p.x+.00001)/tau;
       float flash=pulse(coreTime)+pulse(ringTime);
-      float turn=a+.042*age;
+      // Counter-rotating crowns wind up, then snap outward on each impact.
+      float charge=smoothstep(-1.05,-.08,coreTime)*(1.-smoothstep(-.08,.13,coreTime));
+      float kick=smoothstep(-.09,.32,coreTime)+smoothstep(-.09,.32,ringTime);
+      float turn=a+.042*age+.085*kick;
+      float petal=tick(12.*(a-.027*age-.045*kick));
+      float reach=.94-.14*charge+.036*flash;
+      float u=clamp((r-.62)/(reach-.62),0.,1.);
+      float wing=petal-.32*pow(1.-u,1.5);
+      float crown=smoothstep(.61,.65,r)*(1.-smoothstep(reach-.015,reach,r));
+      float tips=strand(wing,.018)+.56*strand(wing+.065,.012);
+      tips+=glow(petal,.038)*(.5+u*2.)+.34*glow(wing,.10);
+      float orbit=tick(24.*turn);
+      float jewel=abs(r-.735+.055*charge)+.155*orbit;
       float spoke=tick(24.*turn);
-      float ray=hash(floor(turn*312.));
+      // Continuous harmonics avoid flicker as the corona turns.
+      float ray=.52+.23*sin(tau*72.*turn+sin(tau*12.*turn)*3.)
+                    +.16*cos(tau*133.*turn)+.09*sin(tau*207.*turn);
       float corona=glow(r-.62,.078+.078*ray)*(.24+.76*ray);
       float halo=strand(r-.615,.003)+.54*strand(r-.64,.002);
       halo+=.65*strand(r-.52,.003)+.42*strand(r-.55,.001);
@@ -84,8 +106,13 @@ export function createEclipse(scene,layer,depth,emission){
       halo+=strand(diamond-.049,.003)+.78*glow(diamond,.02);
       float blades=glow(spoke,.019)*glow(r-.64,.077);
       float winds=abs(r-.405-.045*sin(tau*6.*turn));
-      vec3 color=gold*(.68*corona+1.35*blades)+ivory*halo;
-      color+=gold*(.46*glow(winds,.028)+.19*glow(r-.5,.13));
+      vec3 color=gold*(.31*corona+1.35*blades)+ivory*halo;
+      color+=gold*(.26*glow(winds,.018)+.10*glow(r-.5,.10));
+      color+=gold*crown*tips*(.95+flash)+ivory*(strand(jewel-.039,.003)+glow(jewel,.021)*3.);
+      color+=gold*strand(r-.735+.055*charge,.0025)*smoothstep(.26,.35,orbit);
+      // Gold filaments converge on the pupil before the beam fires.
+      float spiral=tick(32.*(a+.13*r-.08*age));
+      color+=gold*charge*glow(spiral,.06)*glow(r-.42,.13)*1.8;
       // A pair of arched lids opens around a radially striated iris.
       vec2 q=p*vec2(1.,1./max(.035,openEye));
       float lid=abs(q.y)-.184+.575*q.x*q.x;
@@ -98,8 +125,18 @@ export function createEclipse(scene,layer,depth,emission){
       color+=ivory*(1.85*strand(lid,.006)+mask*(strand(iris-.16,.004)+strand(pupil-.12,.009)));
       color+=gold*glow(lid,.029)*1.14;
       color+=ivory*glow(p.y,.006)*glow(p.x,.51)*(.32+flash);
-      color+=gold*flash*glow(r,.29)*6.;
-      emit(color*power*(1.-smoothstep(.8,.997,r)));
+      color+=gold*flash*glow(r,.29)*4.;
+      color+=ivory*charge*(glow(r-.16,.016)+glow(r,.079)*.48);
+      // Contract the slit before firing, keeping the pupil clear of bloom.
+      float slit=1.-smoothstep(.063,.112,pupil+.022*charge);
+      color*=1.-slit*mask*(1.-flash)*.98;
+      color+=gold*mask*strand(pupil-.105+.022*charge,.005)*1.28;
+      float twist=tau*(a*18.+.24*age+.26*sin(9.*r-age*2.));
+      float stream=pow(.5+.5*cos(twist),8.)*glow(r-.46,.084);
+      color+=gold*stream*(.43+.8*charge);
+      color+=ivory*(flash+.42*charge)*glow(p.y,.012)*glow(p.x,.64)*4.;
+      color+=gold*flash*strand(r-.20-.78*(1.-flash),.012)*2.;
+      emit(color*power*(1.-smoothstep(.94,.999,r)));
     }`);
 
   const mark=effect('归墟双界',`
@@ -131,13 +168,28 @@ export function createEclipse(scene,layer,depth,emission){
       vec3 flare=ivory*glow(r,.33)*2.7+gold*glow(r,.93)*1.6;
       color+=(gold*spell*.72+flare)*step(0.,coreTime)*embers;
       color+=cyan*.32*ring*glow(r-outerRadius,.08);
+      // Inward chevrons stop at the safe boundary and dissolve on impact.
+      float recall=smoothstep(${eclipse.chaseEnd-eclipse.coreHit},${eclipse.chaseEnd-eclipse.coreHit+.12},coreTime)
+                  *(1.-smoothstep(0.,.19,ringTime));
+      float sector=tick(a*16.);
+      float wave=fract(.61*(r-innerRadius)+age*1.4-.98*sector);
+      float chevron=strand(wave-.5,.036)*(1.-smoothstep(.19,.33,sector));
+      float falloff=smoothstep(innerRadius,innerRadius+.48,r)*(1.-smoothstep(outerRadius-.78,outerRadius,r));
+      color+=recall*band*vec3(.065,.42,1.)*(.145+.66*chevron*falloff);
+      color+=recall*gold*glow(r-innerRadius+.08,.13)*1.25;
+      float impactRing=glow(r-${strikeRadius},.13+.68*pulse(ringTime));
       // Local pools of light under the downstrokes, inside the damage band.
       float angle=tick(a*${strikes}.0)*tau/${strikes}.0;
+      color+=band*cyan*impactRing*pulse(ringTime)*(.19+.44*glow(angle,.057));
       vec2 delta=vec2(r-${strikeRadius},angle*${strikeRadius});
       float splash=glow(length(delta),.51)+glow(delta.x,.055)*glow(delta.y,.86);
       float ripple=glow(length(delta)-max(0.,ringTime)*4.2,.072);
-      color+=band*ring*cyan*(splash*(.35+4.*pulse(ringTime))+ripple*pulse(ringTime)*1.8);
+      color+=band*ring*cyan*(step(0.,ringTime)*(splash*(.35+4.*pulse(ringTime))+ripple*pulse(ringTime)*1.8));
       float shock=coreTime<1.?coreTime:ringTime;
+      float burst=clamp(shock*1.65,0.,1.);
+      float shards=tick(36.*a+.11*r);
+      float front=mix(.18,innerRadius,burst);
+      color+=gold*step(0.,shock)*(1.-burst)*glow(r-front,.59)*glow(shards,.075)*5.;
       color+=ivory*glow(r-13.*max(0.,shock),.15)*pulse(shock)*2.;
       emit(color*smoothstep(.68,1.04,age)*(1.-smoothstep(.06,.52,ringTime)));
     }`);
@@ -152,7 +204,7 @@ export function createEclipse(scene,layer,depth,emission){
       float twitch=.042*trace*sin(y*24.-age*21.)+.017*sin(y*86.+age*36.);
       float x=p.x-twitch;
       float taper=.53+.47*sin(y*3.14159);
-      float width=.012+taper*(.19*flash+.081*trace);
+      float width=.012+taper*(.145*flash+.062*trace);
       float roots=0.;
       for(int i=0;i<4;i++){
         float j=float(i);
@@ -162,6 +214,12 @@ export function createEclipse(scene,layer,depth,emission){
       }
       float hot=glow(x,width)*(.48+4.7*flash+1.93*trace);
       vec3 color=gold*(hot+roots*(.8*trace+1.55*flash)+glow(x,.32)*flash*2.3);
+      // Twin ribbons and a descending pulse wrap the column.
+      float helix=.43*taper*sin(15.*y+age*18.);
+      float wave=glow(fract(y+age*2.6)-.5,.092);
+      float streak=glow(abs(x)-.32*taper,.023)*glow(fract(y*2.+age*4.)-.5,.13);
+      color+=trace*vec3(1.,.18,.014)*(streak*2.+glow(x,.24)*.36);
+      color+=trace*gold*(glow(abs(x)-abs(helix),.024)*(1.5+wave)+wave*glow(x,.32)*2.);
       color+=ivory*glow(x,width*.35)*(.61+2.6*flash+trace);
       float fade=(1.-smoothstep(.09,.44,ringTime))*(1.-smoothstep(.72,1.,abs(p.x)));
       emit(color*locked*fade);
@@ -223,7 +281,7 @@ export function createEclipse(scene,layer,depth,emission){
       const strength=discharge(core)+.24*ease(core,-.28,0)*(1-ease(core,.28,1.72));
       for(const sign of [-1,1]){
         top.copy(eye.position).addScaledVector(side,sign*(.9+.4*Math.sin(core*6)));
-        arcs.bolt(top,target,32+sign,.23,2.6*strength,amber,true,2);
+        arcs.bolt(top,target,32+sign,.23,2.6*strength,amber,true,2,ease(core,-.28,0));
       }
       if(core>=0&&core<.53)arcs.bolt(eye.position,target,36,.26,3.1*strength,[1,.83,.43],true,2);
     }
@@ -236,18 +294,22 @@ export function createEclipse(scene,layer,depth,emission){
         // Keep nearby channels at the sides of the shot, clear of the player.
         const weight=.14+.86*ease(Math.abs(screen.x),.09,.46);
         const seed=19.4+i*3.71;
-        const age=ring-(i%3)*.027;
+        const age=ring;
         const flash=discharge(age);
         const afterglow=1-ease(age,.16,.58);
         const leader=.5+.5*Math.sin(12*core+seed);
         const energy=weight*(.72*charge+1.38*charge*leader+4.65*flash)*afterglow;
         arcs.view.subVectors(camera.position,foot).normalize();
-        const height=(2.1+5.8*charge+1.55*leader)*charge+10*ease(age,-.19,0);
+        // Keep the source in the clouds. A faint descending leader precedes the strike.
+        const height=17+2*Math.sin(seed);
+        const preview=.79*ease(core,.16+.08*(i%3),1.14+.08*(i%3));
+        const descent=preview+(1-preview)*ease(age,-.24,0);
         top.set(foot.x+dx*height*.22,foot.y+height,foot.z+dz*height*.22);
-        arcs.bolt(top,foot,seed,.34+.19*flash,energy,ice,true,2);
+        arcs.bolt(top,foot,seed,.34+.19*flash,energy,ice,true,2,descent);
         if(age<-.17||age>.52)continue;
         tip.set(top.x-dz*1.56,top.y,top.z+dx*1.56);
-        arcs.bolt(tip,foot,seed+.83,.18,energy*.58,silver);
+        arcs.bolt(tip,foot,seed+.83,.18,energy*.58,silver,false,1,ease(age,-.17,0));
+        if(age<0)continue;
         tip.copy(foot);
         tip.y+=1.1;
         arcs.line(foot,tip,1.52,silver,flash*.85,.08);
@@ -269,7 +331,8 @@ export function createEclipse(scene,layer,depth,emission){
     get warning(){
       if(!root.visible)return '';
       if(uniforms.age.value<eclipse.lock)return '天眼 · 万象归墟';
-      if(uniforms.coreTime.value<0)return '天眼锁定 · 疾跑出圈';
+      if(uniforms.coreTime.value<0)return '天眼追踪 · 疾跑出圈';
+      if(uniforms.age.value<eclipse.chaseEnd)return '神光追击 · 持续移动';
       return uniforms.ringTime.value<0?'外环雷暴 · 回到中心':'';
     },
     reset(){root.visible=apparition.visible=false},
@@ -279,13 +342,17 @@ export function createEclipse(scene,layer,depth,emission){
         // Place the spirit behind the live boss in world space once. It
         // stays in the cloud bank while the camera and the player move.
         behind.subVectors(camera.position,boss).setY(0).normalize();
-        apparition.position.copy(boss).addScaledVector(behind,-25);
+        apparition.position.copy(boss).addScaledVector(behind,-13);
+        apparition.position.x-=14.5*behind.z;
+        apparition.position.z+=14.5*behind.x;
         apparition.position.y+=.65;
-        apparition.rotation.y=Math.atan2(behind.x,behind.z);
+        apparition.rotation.y=Math.atan2(behind.x,behind.z)+.73;
         if(!idol){
           idol=cloneSkinnedFighter(enemy.body);
           idol.position.set(0,0,0);idol.rotation.set(0,0,0);
-          idol.scale.multiplyScalar(8.5);
+          idol.scale.multiplyScalar(6.7);
+          head=idol.getObjectByName('mixamorigHead');
+          restHead=head.quaternion.clone();
           const weapon=idol.getObjectByName(enemy.weapon.name);
           if(weapon)weapon.visible=false;
           idol.traverse(part=>{
@@ -297,11 +364,15 @@ export function createEclipse(scene,layer,depth,emission){
           apparition.add(idol);
         }
       }
-      root.visible=apparition.visible=true;
+      root.visible=true;
       const core=t-eclipse.coreHit,ring=t-eclipse.ringHit;
       uniforms.age.value=t;
       uniforms.power.value=ease(t,0,.84)*(1-ease(ring,.08,1.12));
-      stone.opacity=.29*ease(t,.08,.91)*(1-ease(ring,.21,1.09));
+      const rise=ease(t,.03,1.48);
+      apparition.position.y=boss.y-10.5+8.1*rise-4.6*ease(ring,.05,1.11);
+      head.quaternion.copy(restHead).multiply(tilt.setFromAxisAngle(nodAxis,.26*ease(t,1.1,2.48)));
+      stone.opacity=.84*ease(t,.08,.91)*(1-ease(ring,.21,1.09));
+      apparition.visible=stone.opacity>.02;
       uniforms.openEye.value=ease(t,.35,1.27)*(1-ease(ring,.04,.78));
       uniforms.locked.value=ease(t,eclipse.lock-.05,eclipse.lock+.14);
       uniforms.coreTime.value=core;
@@ -311,7 +382,7 @@ export function createEclipse(scene,layer,depth,emission){
       const dive=ease(core,-.3,.75);
       eye.position.y+=6.65-1.82*dive;
       eye.quaternion.copy(camera.quaternion);
-      eye.scale.setScalar((7.45-1.44*dive)*(.65+.35*ease(t,0,1.18)));
+      eye.scale.setScalar((7.45-1.44*dive+.68*(Math.exp(-Math.abs(core)*9)+Math.exp(-Math.abs(ring)*9)))*(.65+.35*ease(t,0,1.18)));
       mark.position.copy(target);
       mark.position.y+=.11;
       dust.position.copy(target);
@@ -325,7 +396,7 @@ export function createEclipse(scene,layer,depth,emission){
       normal.crossVectors(side,axis);
       beam.quaternion.setFromRotationMatrix(basis.makeBasis(side,axis,normal));
       wall.visible=core>.08&&ring<.72;
-      const height=2.5+4*ease(core,.12,1.74)+6*Math.exp(-Math.abs(ring)*6);
+      const height=8;
       wall.position.copy(target);
       wall.position.y+=height*.5;
       wall.scale.set(strikeRadius,height,strikeRadius);

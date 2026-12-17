@@ -1,4 +1,4 @@
-import {createStaffSlash} from './staff-slash.js?v=storm-wake';
+import {createStaffSlash} from './staff-slash.js?v=sigil-light';
 import {createWukongAccents} from './wukong-accents.js?v=star';
 import * as T from 'three';
 import {createCinders,makeDriftingAsh} from './gate-cinders.js?v=fall';
@@ -6,18 +6,20 @@ import {createCinders,makeDriftingAsh} from './gate-cinders.js?v=fall';
 const impactLife=.54,shockLife=2.05;
 export const axeWaveDuration=2.75;
 const impacts={
+  clash:{size:1.15,flash:1.04,sparks:6.3,life:.46,cold:1,arc:1,pressure:1},
+  counter:{size:1.04,flash:.94,sparks:5.2,life:.43,cold:0,arc:.83,pressure:.54},
   default:{size:1,flash:1,sparks:4,life:impactLife,cold:0},
   light:{size:.56,flash:.65,sparks:2.45,life:.36,cold:0},
   guard:{size:.72,flash:.94,sparks:3.55,life:.31,cold:1},
-  heavy:{size:.86,flash:1,sparks:4.5,life:.57,cold:0},
-  break:{size:1.04,flash:1.15,sparks:5.6,life:.68,cold:0},
+  heavy:{size:.86,flash:1,sparks:4.5,life:.57,cold:0,pressure:.63},
+  break:{size:1.04,flash:1.15,sparks:5.6,life:.68,cold:0,pressure:1.1},
   thunder:{size:.76,flash:1,sparks:3,life:.42,cold:1}
 };
 
 const planeVertex=`varying vec2 coord;
   void main(){coord=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 
-export function createGateSweepEffects(scene){
+export function createGateSweepEffects(scene,floor){
   const slash=createStaffSlash(scene);
   const actors=Array.from({length:9},()=>new T.Vector4(0,0,0,0));
   const impactGlow=new T.Vector4(0,0,0,0);
@@ -34,6 +36,7 @@ export function createGateSweepEffects(scene){
       if(gl_FragCoord.z>texture2D(opaqueDepth,uv).r+.000005)discard;
     }`;
   const layer={scene:particles,depth,occlusion};
+  const contactWake=createContactWake(layer,floor);
   const ash=makeDriftingAsh(layer,actors[0]);
   const firelight=new T.PointLight(0xff9b48,0,14,2);
   firelight.name='棍风反光';scene.add(firelight);
@@ -51,17 +54,17 @@ export function createGateSweepEffects(scene){
 
   const flashGeometry=new T.PlaneGeometry(2.5,2.5);
   const flashes=Array.from({length:8},()=>{
-    const age={value:1},power={value:1},cold={value:0};
+    const age={value:1},power={value:1},cold={value:0},arc={value:0};
     const mesh=new T.Mesh(flashGeometry,new T.ShaderMaterial({
-      uniforms:{age,power,cold,opaqueDepth:depth},transparent:true,depthTest:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,
+      uniforms:{age,power,cold,arc,opaqueDepth:depth},transparent:true,depthTest:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,
       vertexShader:planeVertex,
       fragmentShader:`${occlusion}
-        uniform float age,power,cold; varying vec2 coord;
+        uniform float age,power,cold,arc; varying vec2 coord;
         void main(){
           clipParticle();
           float r=length(coord);
           float peak=(1.-smoothstep(.038,.27,age))*(1.-smoothstep(.63,1.,r));
-          float hot=exp(-r*r*88.);
+          float hot=exp(-r*r*142.);
           float angle=atan(coord.y,coord.x+.000001);
           float flareRays=pow(.5+.5*cos(21.*angle+4.*sin(8.*angle)),7.);
           flareRays*=exp(-r*7.)*(1.-smoothstep(.045,.17,age));
@@ -69,13 +72,37 @@ export function createGateSweepEffects(scene){
           float penumbra=exp(-r*5.5);
           vec3 light=vec3(1.,.28,.025)*penumbra*.84+
                      vec3(1.,.72,.24)*(flare+1.9*flareRays)+vec3(1.,.96,.72)*hot*2.1;
+          // The initial pinprick gives way to a broken pressure front.
+          float front=.07+.75*(1.-exp(-age*8.));
+          float ripple=r-front*(1.+.048*sin(7.*angle)+.022*cos(13.*angle));
+          float shock=exp(-abs(ripple)*48.)*smoothstep(.01,.055,age);
+          float shard=pow(.5+.5*cos(9.*angle+sin(3.*angle)),4.);
+          light+=vec3(1.,.48,.085)*shock*(.12+.61*shard);
           light=mix(light,light.bgr,cold);
-          gl_FragColor=vec4(light*power*peak*3.1,1.);
+          vec3 burst=light*peak*3.1;
+          if(arc>0.){
+            // Two counter-rotating broken crescents. Keep the centre clear
+            // after the first flash so the next pose is legible.
+            float k=1.-exp(-age*5.);
+            float tail=smoothstep(.01,.09,age)*(1.-smoothstep(.22,.86,age));
+            for(int j=0;j<2;j++){
+              float s=j==0?1.:-1.;
+              float a=angle+s*(1.3-3.6*k);
+              float radius=(.09+.73*k)*(.89+.09*s+.035*sin(5.*a)+.018*sin(17.*a));
+              float d=abs(r-radius);
+              float edge=exp(-d*138.)+ .25*exp(-d*26.);
+              float sparks=pow(max(0.,cos(23.*a+9.*r)),14.)*exp(-d*10.);
+              float mask=smoothstep(-.42,.95,s*cos(a));
+              vec3 tint=j==0?vec3(1.,.36,.045):vec3(.095,.56,1.);
+              burst+=tint*(2.7*edge+sparks)*mask*tail*arc;
+            }
+          }
+          gl_FragColor=vec4(burst*power,1.);
           #include <colorspace_fragment>
         }`,blending:T.AdditiveBlending
     }));
     mesh.name='横扫命中火花';mesh.visible=false;mesh.renderOrder=1;particles.add(mesh);
-    return {mesh,age,power,cold,life:impactLife,sparks:createEmbers(layer,160,0)};
+    return {mesh,age,power,cold,arc,life:impactLife,sparks:createEmbers(layer,160,0)};
   });
 
   const offset=new T.Vector3(),rise=new T.Vector3(0,.88,0);
@@ -83,7 +110,7 @@ export function createGateSweepEffects(scene){
   function impact(point,camera,gain=1,direction,kind='default'){
     const style=impacts[kind],flash=flashes[flashIndex];
     const {mesh,age,power,cold,sparks}=flash;
-    cold.value=style.cold;flash.life=style.life;
+    flash.arc.value=style.arc??0;cold.value=style.cold;flash.life=style.life;
     flashIndex=(flashIndex+1)%flashes.length;
     sparks.start(point,Math.round(style.sparks*slash.tune.sparks),direction,gain,style.cold);
     mesh.position.copy(point).addScaledVector(offset.subVectors(camera.position,point).normalize(),.21);
@@ -92,6 +119,7 @@ export function createGateSweepEffects(scene){
     impactGlow.set(point.x,point.y,point.z,style.cold?0:1.8*power.value);
     impactLight.color.setHex(style.cold?0x83cdff:0xffbd78);
     impactLight.position.copy(mesh.position);impactLight.intensity=14*power.value;
+    if(style.pressure&&point.y<floor+2.8)contactWake.emit(point,direction,style.pressure*gain,style.cold);
   }
   return {
     wave,axeWave,gathering,slash,layer,actors,impactGlow,dragonGlow,dragonAxis,dragonFire:0,active:false,
@@ -114,6 +142,7 @@ export function createGateSweepEffects(scene){
     step(dt,camera,frozen=0){
       slash.step(dt);
       const elapsed=dt+frozen;
+      contactWake.step(elapsed);
       ash.step(elapsed,this.active);
       firelight.intensity*=Math.exp(-9*dt);
       impactGlow.w*=Math.exp(-11*elapsed);
@@ -154,6 +183,7 @@ export function createGateSweepEffects(scene){
     },
     impact,
     reset(){
+      contactWake.reset();
       ash.reset();impactGlow.w=dragonGlow.w=this.dragonFire=0;
       for(const actor of actors)actor.w=0;
       slash.reset();accents.reset();flashIndex=0;firelight.intensity=impactLight.intensity=0;wave.w=1;gathering.w=0;
@@ -161,6 +191,66 @@ export function createGateSweepEffects(scene){
       shockDust.advance(1);faultDust.advance(1);
       embers.step(1);shell.step(wave);sprayTime=1;spray.step(1);
       for(const {mesh,sparks} of flashes){mesh.visible=false;sparks.step(1)}
+    }
+  };
+}
+
+// Leave an expanding footprint on the cloud deck under strong contacts.
+// The crest and its dimmer wake follow the world plane through camera motion.
+function createContactWake({scene,depth,occlusion},floor){
+  const geometry=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
+  const wakes=Array.from({length:4},()=>{
+    const age={value:1},power={value:0},cold={value:0};
+    const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
+      uniforms:{age,power,cold,opaqueDepth:depth},transparent:true,depthWrite:false,
+      blending:T.AdditiveBlending,vertexShader:planeVertex,
+      fragmentShader:`${occlusion}
+        uniform float age,power,cold;
+        varying vec2 coord;
+        void main(){
+          clipParticle();
+          float t=clamp((age-.025)/.70,0.,1.);
+          float a=atan(coord.y,coord.x+.000001);
+          float r=length(coord*vec2(1.,1.15));
+          float reach=.13+.77*(1.-pow(1.-t,2.4));
+          float grain=sin(17.*a+9.*r)+.5*cos(29.*a-13.*r);
+          float edge=r-reach*(1.+.026*grain);
+          float crest=exp(-abs(edge)*78.);
+          float wake=exp(-pow((edge+.054)*13.,2.));
+          float fragments=smoothstep(-.79,.92,grain+.52*cos(5.*a));
+          float opening=smoothstep(.025,.13,age);
+          float fade=opening*(1.-smoothstep(.24,.74,age));
+          vec3 gold=vec3(1.,.43,.11);
+          vec3 ice=vec3(.17,.62,1.);
+          vec3 tint=mix(gold,ice,cold*smoothstep(-.34,.54,cos(a)));
+          vec3 color=tint*(crest*(.14+.58*fragments)+wake*.18)*fade*power;
+          gl_FragColor=vec4(color,1.);
+          #include <colorspace_fragment>
+        }`
+    }));
+    mesh.name='交锋云面余波';mesh.visible=false;scene.add(mesh);
+    return {mesh,age,power,cold};
+  });
+  let cursor=0;
+  return {
+    emit(point,direction,strength,ice){
+      const {mesh,age,power,cold}=wakes[cursor++%wakes.length];
+      age.value=0;power.value=Math.min(1.55,strength);cold.value=ice;
+      mesh.position.set(point.x,floor+.18,point.z);
+      mesh.rotation.y=direction?Math.atan2(-direction.z,direction.x):0;
+      mesh.scale.setScalar(1.75+1.55*power.value);
+      mesh.visible=true;
+    },
+    step(dt){
+      for(const {mesh,age} of wakes){
+        if(!mesh.visible)continue;
+        age.value+=dt;
+        mesh.visible=age.value<.74;
+      }
+    },
+    reset(){
+      cursor=0;
+      for(const {mesh} of wakes)mesh.visible=false;
     }
   };
 }
@@ -276,7 +366,7 @@ function createEmbers({scene,depth,occlusion},count,wide){
           p=launch*(1.-pow(1.-t,2.6));
           p.y-=1.18*t*t;
           v=launch*(2.6*pow(1.-t,1.6))-vec3(0.,2.36*t,0.);
-          exposure=.15;
+          exposure=.07+.095*seed.w;
         #endif
         vec4 head=modelViewMatrix*vec4(p,1.);
         float pixel=max(.01,-head.z)*2./(height*projectionMatrix[1][1]);
@@ -284,6 +374,9 @@ function createEmbers({scene,depth,occlusion},count,wide){
         vec2 projected=trail.xy+head.xy*trail.z/max(.05,-head.z);
         vec2 axis=normalize(projected+vec2(.000001,0.));
         float width=max(1.38*pixel,.010+.013*seed.w);
+        #if REGION == 0
+          width*=mix(.42,1.14,smoothstep(-1.,.8,q.x))*(1.-.46*t);
+        #endif
         vec4 vertex=head;
         vertex.xyz-=trail*(.5-.5*q.x);
         vertex.xy+=(vec2(-axis.y,axis.x)*q.y+axis*q.x)*width;

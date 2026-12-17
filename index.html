@@ -1,12 +1,13 @@
-<!doctype html><html lang="zh-CN"><head><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>筋斗云 · 云上天宫</title><link rel="preload" href="./assets/孙悟空.glb" as="fetch" crossorigin><link rel="preload" href="./assets/staff-color.webp" as="image" crossorigin><style>
+<!doctype html><html lang="zh-CN"><head><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>大闹天宫</title><link rel="preload" href="./assets/孙悟空.glb" as="fetch" crossorigin><link rel="preload" href="./assets/staff-color.webp" as="image" crossorigin><style>
 *{box-sizing:border-box}body{margin:0;background:#ddd9bc;color:#213c3b;font-family:"Songti SC","STSong",serif}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}footer{position:fixed;left:5%;right:5%;display:flex;align-items:center;pointer-events:none}.flight-bar{position:fixed;right:5%;bottom:calc(5% + 58px);display:none;align-items:center;justify-content:flex-end;gap:12px;pointer-events:none;text-shadow:0 1px 5px #253344}.flying:not(.encounter) .flight-bar{display:flex}#hud,footer{font:600 13px system-ui;letter-spacing:.08em}footer{bottom:4%;color:white;text-shadow:0 1px 5px #173b39}section{position:fixed;left:7%;top:24%;text-shadow:0 1px 15px #fff0ce}h1{font-size:clamp(60px,9vw,140px);line-height:1.2;margin:8px 0;letter-spacing:.04em}small{font:650 11px system-ui;letter-spacing:.24em}p{font-weight:bold}button{cursor:pointer;background:#953f2b;color:#fff1d5;border:1px solid #f4d7a9;border-radius:4px;padding:13px 22px;font:600 17px serif}#pause{pointer-events:auto;padding:5px 10px}#feedback{position:fixed;bottom:22%;width:100%;text-align:center;color:white;text-shadow:0 2px 5px #53432e;pointer-events:none} [hidden]{display:none!important}@media(max-width:600px){section{top:14%}#hud{font-size:12px}footer{font-size:11px}}
 body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat fixed;color:white}section{top:auto;bottom:11%;text-shadow:0 2px 12px #273440}h1{font-size:clamp(42px,5vw,74px)}section:before{content:"";position:absolute;inset:-20% -22%;background:radial-gradient(ellipse,#233b4b77,transparent 72%);z-index:-1}section{isolation:isolate}button{background:#293c48d9;border-color:#ead9ba;border-radius:2px}button:disabled{opacity:.64}body,html{width:100%;height:100%}footer{text-shadow:0 1px 5px #142c3d}.flight-help,.flying .orbit-help{display:none}.flying .flight-help{display:inline}@media(pointer:coarse){.orbit-help{font-size:0}.orbit-help:after{content:"单指旋转　·　双指平移或缩放";font-size:12px}}.practice-link{display:inline-block;color:#fff1d5;padding:12px 18px;margin-left:8px;border:1px solid #ead9ba99;background:#263d45a8;text-decoration:none;font-weight:600;border-radius:2px}#strike{position:fixed;right:5%;bottom:5%;min-width:72px;min-height:48px;touch-action:manipulation;border-color:#f3d79a;background:#343b35e8;color:#fff1cf;text-shadow:0 1px 3px #222}#strike:active{background:#826845}
 .touch-flight-help{display:none}.flying footer{right:calc(5% + 90px)}
 @media(pointer:coarse){.flying .flight-help{display:none}.flying .touch-flight-help{display:inline}}
 @media(max-width:600px){.flight-bar{bottom:calc(6% + 58px);gap:8px}.flying #hud{letter-spacing:0}.flying footer{line-height:1.5}#strike{bottom:6%}}
 .opening-debug{position:fixed;top:12%;right:5%;width:min(310px,90vw);max-height:76vh;overflow:auto;padding:12px 14px;background:#203747ed;border:1px solid #d8ebf080;border-radius:6px;color:#fff;font:13px system-ui;z-index:5}.opening-debug summary{cursor:pointer}.opening-debug label{display:grid;grid-template-columns:76px minmax(70px,1fr) 5ch;align-items:center;gap:8px;margin-top:8px}.opening-debug input{min-width:0}.opening-debug output{text-align:right;font-variant-numeric:tabular-nums}.opening-debug fieldset{margin:10px 0 0;border:1px solid #bacbd766;padding:0 8px 6px}
-.encounter #panel{left:5%;bottom:7%}.encounter #panel h1{font-size:clamp(24px,2.7vw,41px);margin:0 0 12px}.encounter #panel small,.encounter #message,.encounter footer{display:none}.encounter #panel button,.encounter #panel .practice-link{font-size:14px;padding:9px 12px}
+.encounter #panel{left:5%;bottom:7%}.encounter #panel h1{font-size:clamp(24px,2.7vw,41px);margin:0 0 12px}.encounter #message,.encounter footer{display:none}.encounter #panel button,.encounter #panel .practice-link{font-size:14px;padding:9px 12px}
 #cloud-options{position:fixed;right:5%;bottom:4%;display:flex;gap:7px;align-items:center;font:600 12px system-ui;color:#f2f4fb;text-shadow:0 1px 4px #182839}
+#sound-toggle{padding:5px 8px;font:inherit;background:#253547e6;border-color:#c1cee689;color:inherit}
 #cloud-quality{border:1px solid #c1cee689;border-radius:3px;padding:5px 7px;background:#253547e6;color:#fff;font:inherit}
 .flying:not(.encounter) #cloud-options{right:calc(5% + 91px);bottom:5%}
 @media(max-width:600px){#cloud-options{bottom:8.7%}.flying:not(.encounter) #cloud-options{bottom:6%}.flying footer{bottom:2.3%}}
@@ -39,7 +40,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
 #skill-buttons .combat-skill{display:none}
 .skirmish{--skill-size:64px;--skill-gap:16px}
 .skirmish #skill-buttons{
-  display:grid;grid-template-columns:repeat(4,var(--skill-size));
+  display:grid;grid-template-columns:repeat(5,var(--skill-size));
   gap:var(--skill-gap);align-items:end
 }
 .skirmish #skill-buttons button{position:relative;min-height:46px;touch-action:none;user-select:none;-webkit-touch-callout:none}
@@ -79,17 +80,88 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
 @media(max-width:760px){
   #skill-buttons{bottom:6%}
   .skirmish{--skill-size:clamp(52px,11vw,70px)}
-  .skirmish #skill-buttons{grid-template-columns:repeat(4,minmax(0,var(--skill-size)));gap:8px}
+  .skirmish #skill-buttons{grid-template-columns:repeat(5,minmax(0,var(--skill-size)));gap:8px}
   #skill-buttons .skill-icon{aspect-ratio:1.09}
   .skirmish #skill-buttons .combat-skill{font-size:clamp(10px,3.12vw,14px);filter:drop-shadow(0 3px 5px #1a120b87)}
 }
+.flying :is(#showcase,#close-duel){display:none}
+
+/* The opening menu uses the original brush lettering over the live sky. */
+body:not(.flying) #panel {
+  --logo-width: min(35.2vw, 66.88vh, 669px);
+  left: max(3vw, env(safe-area-inset-left));
+  bottom: max(12%, calc(env(safe-area-inset-bottom) + 36px));
+  width: var(--logo-width);
+}
+body:not(.flying) #panel::before { content: none }
+body:not(.flying) #panel :is(.practice-link, #showcase, #message:empty) { display: none }
+body:not(.flying) #panel h1 {
+  margin: 0 0 3%;
+  aspect-ratio: 632 / 198;
+  background: url("./assets/menu-logo.png") center / contain no-repeat;
+  font-size: 0;
+  filter: drop-shadow(0 2px 2px #30160099) drop-shadow(0 3px 7px #14284299);
+}
+body:not(.flying) #message {
+  font: 600 14px/1.4 "Kaiti SC", serif;
+  text-shadow: 0 1px 4px #102638;
+}
+body:not(.flying) .panel-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(4px, .8vh, 12px);
+}
+body:not(.flying) #panel :is(#start:enabled, #close-duel) {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font-size: 0;
+  background: var(--lettering) left center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px #112136) drop-shadow(0 2px 4px #14273c99);
+  transition: transform .16s ease;
+}
+body:not(.flying) #start:enabled {
+  --lettering: url("./assets/menu-start.png");
+  margin-left: 4%;
+  width: 82%;
+  aspect-ratio: 520 / 74;
+}
+body:not(.flying) #close-duel {
+  --lettering: url("./assets/menu-close.png");
+  margin-left: 14%;
+  width: 34%;
+  aspect-ratio: 212 / 48;
+}
+body:not(.flying) .panel-actions button:enabled:is(:hover, :focus-visible) {
+  transform: translateX(6px) scale(1.04);
+}
+body:not(.flying) .panel-actions :focus-visible {
+  outline: 2px solid #ffe3a3;
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  body:not(.flying) #panel { --logo-width: min(41.36vw, 73.92vh) }
+  body:not(.flying) .panel-actions { width: max(100%, 295px) }
+  body:not(.flying) #panel :is(#start:enabled, #close-duel)::after {
+    content: "";
+    position: absolute;
+    inset: 0 -7%;
+  }
+}
 </style>
-<link rel="stylesheet" href="./battle-hud.css?v=skill-rage"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
+<link rel="stylesheet" href="./battle-hud.css?v=return-1"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
 </head><body><dialog id="landscape-notice" aria-labelledby="landscape-title" aria-describedby="landscape-help">
   <div class="rotate-device" aria-hidden="true"></div>
   <h2 id="landscape-title">请横过手机</h2>
   <p id="landscape-help">转至横屏即可继续游戏。若画面没有旋转，请关闭手机的竖屏锁定。</p>
-</dialog><canvas aria-label="花果山三维飞行场景"></canvas><div id="hurt-vignette" aria-hidden="true"></div><div id="yangjian-shot"><p id="yangjian-name" hidden aria-live="polite"><span>二郎显圣真君</span>杨戬</p><button id="skip-yangjian" type="button">跳过出场</button></div><div class="flight-bar" aria-label="飞行状态"><span id="hud"></span><button hidden id="pause">暂停</button></div><section id="panel"><small>FLIGHT OF WUKONG</small><h1 id="title">筋斗云</h1><p id="message">从如意金箍棒顶起飞，前往南天门。</p><p class="walk-help"><span class="walk-keys">WASD 或方向键长按 1 秒疾跑　·　Shift 立即疾跑　·　J / 左键挥棍，连按接三连，疾跑中扫挑　·　格挡、躲闪和重劈可在战斗设置中查看或改键　·　R 横扫千军　·　Q 踏云坠星　·　G 法相天地　·　F 七十二变·白龙吐焰　·　H 隐藏或显示界面</span><span class="walk-touch">左手拖动移动，拉远疾跑　·　点普攻打一棍，连点接三连，打到一半可闪避</span></p><button id="muster" disabled>守军载入中…</button> <button id="start" disabled>模型载入中…</button><a class="practice-link" href="./combat.html">进入演武台</a></section><aside id="duel-hud" hidden><strong id="duel-name">杨戬</strong><span class="meter"><i id="duel-life"></i></span><span class="meter stance"><i id="duel-guard"></i></span><span id="duel-warning"></span></aside>
+</dialog><canvas aria-label="花果山三维飞行场景"></canvas><div id="hurt-vignette" aria-hidden="true"></div><div id="yangjian-shot"><p id="yangjian-name" hidden aria-live="polite"><span>二郎显圣真君</span>杨戬</p><button id="skip-yangjian" type="button">跳过出场</button></div><div class="flight-bar" aria-label="飞行状态"><span id="hud"></span><button hidden id="pause">暂停</button></div><section id="panel" aria-labelledby="title"><h1 id="title">大闹天宫</h1><p id="message"></p><p class="walk-help"><span class="walk-keys">WASD 或方向键长按 1 秒疾跑　·　Shift 立即疾跑　·　J / 左键挥棍，连按接三连，疾跑中扫挑　·　格挡、躲闪和重劈可在战斗设置中查看或改键　·　<span data-action-key="recall">E</span> 回天棍　·　R 横扫千军　·　Q 踏云坠星　·　G 法相天地　·　F 七十二变·白龙吐焰　·　H 隐藏或显示界面</span><span class="walk-touch">左手拖动移动，拉远疾跑　·　点普攻打一棍，连点接三连，打到一半可闪避</span></p><div class="panel-actions">
+  <button id="muster" disabled>守军载入中…</button>
+  <button id="start" disabled>模型载入中…</button>
+  <a class="practice-link" href="./combat.html">进入演武台</a>
+  <button id="showcase" type="button">观看南天门决战</button>
+  <button id="close-duel" type="button">近身演武</button>
+</div></section><aside id="duel-hud" hidden><strong id="duel-name">杨戬</strong><span class="meter"><i id="duel-life"></i></span><span class="meter stance"><i id="duel-guard"></i></span><span id="duel-warning"></span></aside>
 
 <div class="mobile-fullscreen fullscreen-corner" hidden>
   <button type="button" data-fullscreen-toggle>全屏</button>
@@ -131,6 +203,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
       <ul class="keyboard-actions">
         <li><div>格挡<span class="combo-help">架住正面近身攻击，可接反击。</span></div><button type="button" data-bind-action="block" data-action-name="格挡">L</button></li>
         <li><div>躲闪<span class="combo-help">配合方向闪避，疾跑时翻滚。</span></div><button type="button" data-bind-action="evade" data-action-name="躲闪">空格</button></li>
+        <li><div>回天棍<span class="combo-help">飞棍离手即追身，接棍横扫、跃起震云。飞棍时点普攻可提前召回。消耗 35 怒气，冷却 18 秒。</span></div><button type="button" data-bind-action="recall" data-action-name="回天棍">E</button></li>
         <li><div>重劈<span class="combo-help">挥棍命中后可接重劈。</span></div><button type="button" data-bind-action="heavy" data-action-name="重劈">K</button></li>
       </ul>
       <p class="keyboard-actions" id="keybind-status" role="status"></p>
@@ -141,13 +214,13 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
       <dl class="keyboard-actions">
         <dt>挥棍命中</dt><dd><kbd data-action-key="heavy">K</kbd> 重劈</dd>
         <dt>普攻或重劈命中</dt><dd>可接 <kbd>R</kbd> 横扫千军、<kbd>Q</kbd> 踏云坠星或 <kbd>G</kbd> 法相天地</dd>
-        <dt>闪避收尾</dt><dd><kbd>J</kbd> 反挑</dd>
+        <dt>闪避收尾</dt><dd><kbd>J</kbd> 反挑。迎着近身攻击精准闪避可获得怒气，并提前输入反挑。</dd>
         <dt>格挡成功</dt><dd><kbd>J</kbd> 反击，或 <kbd data-action-key="block">L</kbd> 续挡</dd>
         <dt>兵器锁住角力时</dt><dd>按 <kbd>J</kbd>，分开后反击</dd>
       </dl>
       <dl class="touch-combos">
         <dt>普攻命中</dt><dd>怒气足够时可接横扫千军、踏云坠星或法相天地</dd>
-        <dt>闪避收尾</dt><dd>点普攻接反挑</dd>
+        <dt>闪避收尾</dt><dd>点普攻接反挑。迎着近身攻击精准闪避可获得怒气，并提前输入反挑。</dd>
       </dl>
       <label class="battle-option"><input type="checkbox" id="show-combo-hints"> 战斗中显示实时连招提示</label>
     </div>
@@ -156,6 +229,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
 </details>
 <div id="feedback" aria-live="polite"></div>
 <div id="skill-buttons" role="group" aria-label="技能按钮">
+  <button id="return-staff" class="combat-skill" type="button" aria-keyshortcuts="E" title="E 回天棍"><span class="skill-icon" aria-hidden="true"></span><span>回天棍</span><span id="recall-cooldown" class="skill-cooldown"></span></button>
   <button id="starfall" class="combat-skill" type="button" aria-keyshortcuts="Q" title="Q 踏云坠星"><span class="skill-icon" aria-hidden="true"></span><span>踏云坠星</span><span id="starfall-cooldown" class="skill-cooldown"></span></button>
   <button id="great-sage" class="combat-skill" type="button" aria-keyshortcuts="G" title="G 法相天地"><span class="skill-icon" aria-hidden="true"></span><span>法相天地</span><span id="sage-cooldown" class="skill-cooldown"></span></button>
   <button id="dragon-form" class="combat-skill" type="button" aria-keyshortcuts="F" title="F 七十二变·白龙吐焰"><span class="skill-icon" aria-hidden="true"></span><span>七十二变</span><span id="dragon-cooldown" class="skill-cooldown"></span></button>
@@ -169,7 +243,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
   <button id="heavy-strike" type="button" data-touch-action="heavy" disabled>重劈</button>
 </div>
 <button hidden id="strike" type="button">挥棍</button>
-<div id="general-quality-slot"><label id="cloud-options" for="cloud-quality">云层质量 <select id="cloud-quality"><option value="low">低</option><option value="medium">中</option><option value="high" selected>高</option></select></label></div><footer><span class="orbit-help">左键旋转　·　右键或 Shift＋拖动平移　·　滚轮缩放　·　双击回到脸部</span><span class="flight-help">方向键 / WASD 飞行　·　J / 左键挥棍</span><span class="touch-flight-help">拖动转向与升降　·　点「挥棍」击碎飞石</span></footer><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script><script>
+<div id="general-quality-slot"><div id="cloud-options"><button type="button" id="sound-toggle">音效 开</button><label for="cloud-quality">云层质量 <select id="cloud-quality"><option value="low">低</option><option value="medium">中</option><option value="high" selected>高</option></select></label></div></div><footer><span class="orbit-help">左键旋转　·　右键或 Shift＋拖动平移　·　滚轮缩放　·　双击回到脸部</span><span class="flight-help">方向键 / WASD 飞行　·　J / 左键挥棍</span><span class="touch-flight-help">拖动转向与升降　·　点「挥棍」击碎飞石</span></footer><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script><script>
   const portraitPhone=matchMedia('(pointer: coarse) and (max-width: 1024px) and (orientation: portrait)');
   const landscapeGate=document.getElementById('landscape-notice');
   function syncOrientation(){
@@ -193,7 +267,7 @@ body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat
     document.querySelector('.practice-link').href = new URL('combat.html', preview);
   } else {
     import('./mobile-fullscreen.js?v=1');
-    import('./flight.js?v=arena-lightning').catch(error => {
+    import('./flight.js?v=audio3').catch(error => {
       console.error(error);
       // The WebGL fallback already explains the issue and hides this button.
       if (startButton.hidden) return;

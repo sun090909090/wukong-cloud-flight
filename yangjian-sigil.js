@@ -10,8 +10,8 @@ export function makeSigil(root,depth={},emit='void emit(vec3 c){gl_FragColor=vec
     float glow(float d,float width){return exp(-abs(d)/width);}
     float spoke(float x){return abs(fract(x+.5)-.5);}
     vec3 fire(float heat,float white){
-      vec3 tint=mix(vec3(1.,.087,.009),vec3(.025,.32,1.),ice);
-      vec3 core=mix(vec3(1.,.65,.17),vec3(.43,1.,1.),ice);
+      vec3 tint=mix(vec3(1.15,.105,.009),vec3(.008,.23,1.),ice);
+      vec3 core=mix(vec3(1.15,.66,.14),vec3(.23,.82,1.),ice);
       return (tint*heat+core*white+vec3(.26)*white*white)*(1.-smoothstep(.16,1.,burst));
     }
   `;
@@ -43,7 +43,7 @@ export function makeSigil(root,depth={},emit='void emit(vec3 c){gl_FragColor=vec
       float inside=ice*.5;
       float field=step(inside,r)*step(r,1.);
       float edge=min(abs(r-1.),abs(r-inside)+1.-ice);
-      float heat=field*(.13+.22*charge)+.85*glow(edge,.041);
+      float heat=field*(.065+.125*charge)+.95*glow(edge,.032);
       float white=1.7*glow(edge,.009);
       float spin=a+.043*clockTime;
       float ticks=spoke(spin*64.);
@@ -55,7 +55,22 @@ export function makeSigil(root,depth={},emit='void emit(vec3 c){gl_FragColor=vec
       white+=glow(jewel-.101,.006)+1.8*glow(jewel,.034);
       float braid=.046*sin(100.531*spin);
       heat+=1.1*glow(abs(r-.757)-abs(braid),.013);
-      white+=.64*glow(r-.645,.005);
+      // Eight trigrams: a broken or solid stroke for each bit of the sector.
+      float sector=fract(a-.055*clockTime+.0625)*8.;
+      float row=clamp(floor((r-.535)/.037),0.,2.);
+      float solid=mod(floor(floor(sector)/exp2(row)),2.);
+      float offset=abs(fract(sector)-.5);
+      float bars=(1.-smoothstep(.24,.27,offset))*mix(smoothstep(.04,.065,offset),1.,solid);
+      float line=r-(.5535+.037*row);
+      float aa=min(.024,fwidth(r));
+      white+=bars*glow(line,.006+aa*.4)*.011/(.008+aa*.4);
+      white+=.64*glow(r-.658,.005);
+      float sweep=spoke(4.*a-1.35*clockTime);
+      white+=1.5*glow(sweep,.036)*glow(edge,.021);
+      // A moving pupil and fine radial striations inside the red seal.
+      float iris=.16-.077*charge;
+      heat+=(1.-ice)*glow(r-iris,.092)*(.52+.46*sin(201.062*a+r*12.+clockTime*4.));
+      white+=(1.-ice)*glow(r-iris,.009);
       float wave=1.-charge*(1.-inside);
       heat+=field*glow(r-wave,.055);
       white+=field*glow(r-wave,.009);
@@ -65,6 +80,7 @@ export function makeSigil(root,depth={},emit='void emit(vec3 c){gl_FragColor=vec
       float flash=step(.0001,burst)*exp(-burst*6.);
       heat+=field*flash*2.;
       white+=flash*3.*glow(r-mix(inside,1.12,sqrt(burst)),.064);
+      white+=(1.-ice)*field*(.075+.1*charge)*(1.-smoothstep(.12,.94,r));
       emit(fire(heat,white));
     }`);
   seal.rotation.x=-Math.PI/2;
@@ -77,7 +93,13 @@ export function makeSigil(root,depth={},emit='void emit(vec3 c){gl_FragColor=vec
       float spears=glow(spoke(a*16.+clockTime*.25),.033);
       float sparks=glow(spoke(a*85.),.048)*glow(spoke(y*2.-clockTime*1.7+sin(floor(a*85.+.5)*17.)),.079);
       float bolt=glow(arc,.027)*ice;
-      float power=.12+.24*charge+flash*2.;
+      float power=.055+.13*charge+flash*1.4;
+      // Broken streaks rise at different speeds between the fixed pillars.
+      float lane=floor(a*72.);
+      float phase=fract(lane*.618);
+      float drift=fract(clockTime*(.46+.74*phase)+phase*13.);
+      float streak=glow(fract(a*72.)-.5,.052)*glow(y-drift,.043+.08*phase);
+      sparks+=streak*(.58+1.4*flash);
       emit(fire(taper*(.52+spears+bolt)*power,
         taper*(sparks*2.+(spears+bolt)*power)+glow(y,.025)));
     }`);
@@ -86,9 +108,11 @@ export function makeSigil(root,depth={},emit='void emit(vec3 c){gl_FragColor=vec
       float x=spoke(v.x*8.+.125);
       float y=v.y;
       float tip=abs(y-.32);
-      float needle=glow(x,.021)+glow(x+.37*tip-.048,.008);
+      float needle=glow(x,.012)+glow(x+.37*tip-.048,.008);
+      needle+=.72*glow(x+.37*tip-.083,.006);
+      needle+=glow(x,.026)*glow(tip,.028)*1.45;
       float power=smoothstep(.6,1.,charge)*(1.-smoothstep(.0,.65,burst));
-      emit(fire(glow(x,.075),needle)*power*(1.-smoothstep(.28,1.,y)));
+      emit(fire(glow(x,.049),needle)*power*(1.-smoothstep(.28,1.,y)));
     }`);
   return (age,delay,radius,ring)=>{
     const charge=Math.min(1,age/delay),burst=T.MathUtils.clamp((age-delay)/.32,0,1);

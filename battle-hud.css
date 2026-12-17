@@ -357,3 +357,10 @@
   #rage-meter{font-size:11px;gap:4px;margin-bottom:1px}
 }
 @media(prefers-reduced-motion:reduce){#rage-fill{transition:none}}
+
+#return-staff{--action-right:calc(var(--action-size) * 4.04);--action-bottom:calc(var(--action-size) * .57)}
+#skill-buttons #return-staff .skill-icon::before{
+  background: url('./assets/touch-staff.webp') center/82% auto no-repeat,
+    radial-gradient(circle, #85320f 10%,#ffb23e 41%,#ffeab1 44%,#802f14 50%,#231a1a 70%);
+  border-radius:16%;box-shadow:inset 0 0 0 2px #e9be74;
+}

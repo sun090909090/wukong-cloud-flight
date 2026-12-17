@@ -1,24 +1,27 @@
-import {eclipse} from './yangjian-eclipse.js?v=storm-god';
-import {createClinch,clinchDuration} from './gate-clinch.js';
+import {createReturn,flyingStaff} from './gate-return.js?v=3';
+import {makeSolo,soloDuration} from './gate-solo.js?v=arc2';
+import {createCrescent} from './gate-crescent.js';
+import {eclipse} from './yangjian-eclipse.js?v=eye-light';
+import {createClinch,clinchDuration,clinchPoseTime} from './gate-clinch.js?v=body';
 import {guardArena,duelArena} from './gate-arena.js';
-import {createSoldierFactory,loadEnemyLibrary} from './gate-enemy-motion.js?v=storm-god';
-import {makeGateHitRecoil} from './gate-hit-recoil.js?v=counterplay';
-import {yangjianMoves as poses,airborneHeight,bodyTurn,yangjianSize} from './yangjian-moves.js?v=clinch1';
+import {createSoldierFactory,loadEnemyLibrary} from './gate-enemy-motion.js?v=nova';
+import {makeGateHitRecoil} from './gate-hit-recoil.js?v=weight1';
+import {yangjianMoves as poses,airborneHeight,bodyTurn,yangjianSize} from './yangjian-moves.js?v=nova';
 import {makeYangjianSteps} from './yangjian-locomotion.js?v=clinch1';
 import {makeRiptideThrow} from './yangjian-throw.js';
-import {createYangjianEffects} from './yangjian-effects.js?v=arena-lightning';
-import {createImpactMist} from './storm-mist.js?v=thunderfield';
-import {createCloudMotion} from './gate-cloud-motion.js';
+import {createYangjianEffects} from './yangjian-effects.js?v=gold-light1';
+import {createImpactMist} from './storm-mist.js?v=storm-light';
+import {createCloudMotion} from './gate-cloud-motion.js?v=weight1';
 import {sweepingStrike as strike,strikePhase,strikeTime} from './sweeping-strike.js?v=skill-links';
 import {steps} from './gate-footwork.js?v=skill-rage';
-import {gateCombatMoves} from './gate-fighter.js?v=character-surfaces';
+import {gateCombatMoves} from './gate-fighter.js?v=recall-step';
 import {createGateDragon,dragonForm} from './gate-dragon.js?v=auto-lock';
 import {createGreatSage} from './gate-great-sage.js?v=volume-pass';
 import {greatSage,starfall,makeStarRings} from './gate-starfall.js?v=skill-links';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
 import {createEffects} from './combat/arena.js';
-import {axeWaveDuration,createGateSweepEffects} from './gate-sweep-effects.js?v=storm-wake';
+import {axeWaveDuration,createGateSweepEffects} from './gate-sweep-effects.js?v=contact-wake';
 
 import {inWindow} from './combat/moves.js';
 import {capsuleContact} from './combat/contact.js';
@@ -27,7 +30,7 @@ const waveSize=8,waveCount=2,maxHealth=50;
 const moves={...gateCombatMoves,DragonForm:dragonForm};
 export const maxRage=100;
 export const sageName='法相天地';
-const skillCosts={starfall:12,dragon:18,sage:maxRage,ultimate:25};
+const skillCosts={recall:flyingStaff.cost,starfall:12,dragon:18,sage:maxRage,ultimate:25};
 export function skillRageCost(kind){return skillCosts[kind]??0}
 const quickStrikes=new Set(['Attack1','RushCombo','Counter']);
 const signedAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -36,7 +39,6 @@ const yangjianMoves={...poses,
   whirl:{...poses.whirl,label:'游龙三式'},surge:{...poses.surge,label:'翻云四式'},
   slam:{...poses.slam,label:'虚实破阵'},seal:{...poses.seal,label:'天眼·定身术'},
   storm:{...poses.storm,label:'九霄雷动',range:18},
-  hound:{...poses.seal,label:'哮天·追影',anim:'seal',range:7.2,mark:1.09,radius:1.24,damage:1,recovery:.53},
   tiger:{...poses.dash,label:'白虎逐影',anim:'dash',range:6.4,active:[.82,1.09],drive:[.27,1.19],
     duration:1.64,lock:true,mark:1.06,radius:1.42,recovery:.94},
 };
@@ -44,8 +46,8 @@ import {judgmentCrosses} from './yangjian-judgment.js';
 import {duel,sealDuration,battleState,turnToward,answer,openSide,
   chooseExchange,chooseSpell,commitExchange,isSpell,recordSpellRelease,spellTempo,aimStrength,predictTarget,
   approachRange,pairedSteps,guardExit,afterStep,disengaging,styleOf,
-  observe,readFollowup,recoverDistance,openingTime,dodgeRate,dodgeDistance,dodgeSide} from './yangjian-duel.js?v=celestial-seals';
-import {sound} from './duel-sound.js?v=storm-wake';
+  observe,readFollowup,recoverDistance,openingTime,dodgeRate,dodgeDistance,dodgeSide} from './yangjian-duel.js?v=weight1';
+import {sound} from './duel-sound.js?v=audio3';
 
 const floor=16.76,up=new T.Vector3(0,1,0);
 // At half health, follow through the wind-up but leave the final dodge window.
@@ -77,14 +79,20 @@ function healthBar(enemy,color){
 }
 export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,renderer){
   const bossFx=createYangjianEffects(scene,reflection,{floor});
+  bossFx.eclipse.pulse=new T.Vector2();
   const {array,weatherField}=bossFx;
   const weatherOrigin=new T.Object3D();
   let weatherStrikeIn=1.8;
   const root=new T.Group();root.name='南天门守军';root.visible=false;scene.add(root);
-  const guards=[],fx=createEffects(scene),sweepFx=createGateSweepEffects(scene),contact=new T.Vector3();
+  const guards=[],fx=createEffects(scene),sweepFx=createGateSweepEffects(scene,floor),contact=new T.Vector3();
   const mist=createImpactMist(sweepFx.layer,densityMap);
+  const crescent=createCrescent(sweepFx.layer);
+  const arcTarget=new T.Vector3();
+  let launched=false,launchBase=0;
   const clouds=sweepFx.cloudMotion=createCloudMotion();
   const dragon=createGateDragon(scene,sweepFx.layer,densityMap,useEtc2),previousNose=new T.Vector3();
+  const recall=createReturn(scene,sweepFx.layer);
+  let recallCooldown=0;
   const sage=createGreatSage(scene,sweepFx.slash,renderer);
   sweepFx.sageWave=sage.deckWave;
   sweepFx.renderSageCloud=sage.renderCloud;
@@ -96,9 +104,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
   const starRings=makeStarRings(sweepFx.slash),starCentre=new T.Vector3();
   const escapeDir=new T.Vector3();
   const blockPoint=new T.Vector3();
+  let solo=null,soloTime=0;
   let clinch=null,blockFollow=null,lastLeft=false;
   const caught=()=>moves[move]?.blocking&&move!=='Block'&&move!=='BlockAgain';
   let cancelEvade=null,queuedRoll=null,queuedAttack=null,reaction=null,comboFollow=null;
+  let preciseEvade=false;
   let cleanView=false,bound=0,boundYaw=0,heroHead,heroHips;
   let phase='waiting',hp=maxHealth,move=null,time=0,invul=0,fighter=null;
   let rage=0;
@@ -187,10 +197,13 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     });
   }
   function reset(){
+    solo?.restore();solo=null;
+    clinch?.restore();
     dragon.root.visible=dragon.fire.root.visible=false;
-    rage=0;
-    dragonCooldown=sageCooldown=sweepCooldown=0;sage.reset();comboFollow=null;
+    rage=0;preciseEvade=false;
+    recall.reset();recallCooldown=dragonCooldown=sageCooldown=sweepCooldown=0;sage.reset();comboFollow=null;
     clinch=null;blockFollow=null;reaction=cancelEvade=queuedRoll=queuedAttack=null;bound=0;cleanView=false;phase='waiting';crowd=0;sweepFx.active=false;hp=maxHealth;move=null;wave=waveDelay=waveAge=0;
+    crescent.reset();launched=false;
     hold=invul=time=playerKick=0;impactAge=hurtAge=1;sampled=bufferedLight=false;hit.clear();fx.reset();sweepFx.reset();bossFx.reset();array.reset();mist.reset();clouds.reset();
     if(bossRound){endBossGesture(bossEnemy);bossEnemy.bar.visible=false}
     bossRound=false;enemies=guards;root.visible=false;fighter?.leave();
@@ -199,19 +212,20 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     if(!fighter||guards.length!==waveSize||phase==='active')return false;
     reset();releaseWave(origin);root.visible=true;phase='active';sweepFx.active=true;fighter.enter();notify('天兵从四面合围');return true;
   }
-  function beginBoss({actor,model,motion,height,weapon,tip}){
-    if(!fighter||phase!=='cleared')return false;
+  function beginBoss({actor,model,motion,height,weapon,tip},showcase=false){
+    if(!fighter||phase!==(showcase?'waiting':'cleared'))return false;
     weatherStrikeIn=1.8;
-    rage=0;
-    dragonCooldown=sageCooldown=sweepCooldown=0;sage.reset();comboFollow=null;
+    rage=0;preciseEvade=false;
+    recall.reset();recallCooldown=dragonCooldown=sageCooldown=sweepCooldown=0;sage.reset();comboFollow=null;
     const boss=bossEnemy??=healthBar({anchor:actor,body:model,motion,height,weapon,tip,impact:new T.Vector3(),recoil:makeGateHitRecoil(model),boss:true},0xffb44f);
     boss.steps??=makeYangjianSteps(model);
     boss.castProp??=makeRiptideThrow(boss);
     boss.castProp.reset();
     boss.steps.reset();
     clinch=null;blockFollow=null;reaction=cancelEvade=queuedRoll=queuedAttack=null;bound=0;stand(boss,duel.life,0);
+    crescent.reset();launched=false;
     hold=time=0;hit.clear();sampled=bufferedLight=false;
-    Object.assign(boss,battleState(attempt++),{
+    Object.assign(boss,battleState(attempt++),{answerAt:0,
       hand:model.getObjectByName('mixamorigLeftHand'),foot:model.getObjectByName('mixamorigLeftFoot'),
       head:model.getObjectByName('mixamorigHead'),lateralSpeed:0,gait:'idle'});
     setLift(boss,0);bossFx.reset();array.reset();hp=maxHealth;playerKick=0;impactAge=hurtAge=1;boss.cool=1.05;actor.visible=true;
@@ -219,6 +233,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     boss.rightFoot=model.getObjectByName('mixamorigRightFoot');
     clouds.reset();
     bossRound=true;enemies=[boss];phase='active';sweepFx.active=true;invul=.7;
+    if(showcase){
+      boss.hp=70;boss.guard=18;boss.unhurt=-8;boss.enraged=true;boss.cool=10;
+      rage=maxRage;cleanView=true;
+    }
     fighter.enter();notify('杨戬迎战');return true;
   }
   function startMove(id,hero,walk){
@@ -230,6 +248,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       const p=g.anchor.position,dx=hero.position.x-p.x,dz=hero.position.z-p.z,d=Math.hypot(dx,dz);
       const delta=Math.atan2(dx,dz)-turnedFrom,angle=Math.atan2(Math.sin(delta),Math.cos(delta));
       if(d<best&&Math.abs(angle)<Math.PI*.48){best=d;turn=T.MathUtils.clamp(angle,-Math.PI*35/180,Math.PI*35/180)}
+    }
+    if((id==='SweepingStrike'&&bossRound&&best===4.1)||(recall.active&&id==='StarFall')){
+      const delta=faceEnemy(hero,walk)-turnedFrom;
+      turn=Math.atan2(Math.sin(delta),Math.cos(delta));
     }
     travel=id==='HeavyAttack'?Math.min(steps[id].travel,Math.max(0,best-1.42)):0;
     if(id==='Attack1')lightBeats=1;
@@ -248,6 +270,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
   }
   function evade(hero,walk,right,forward,roll){
     if(phase!=='active'||bound>0||clinch||move==='DragonForm')return;
+    if(recall.active){
+      if(move)return;
+      recall.reset();
+    }
     if(quickStrikes.has(move)){
       const {hits,takeoff,landing}=moves[move];
       const airborne=time>=takeoff&&time<landing;
@@ -281,7 +307,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     move=roll||ahead>.68?'Roll':ahead<-.68?'Retreat':side<0?'SlipLeft':'SlipRight';
     const yaw=move==='Roll'?Math.atan2(-escapeDir.x,-escapeDir.z):focus;
     turnedFrom=walk.yaw;turn=Math.atan2(Math.sin(yaw-walk.yaw),Math.cos(yaw-walk.yaw));
-    time=0;bufferedLight=sampled=false;queuedRoll=queuedAttack=null;
+    time=0;preciseEvade=bufferedLight=sampled=false;queuedRoll=queuedAttack=null;
     fx.cut();sweepFx.cut();fighter.play(move);
   }
   function arena(){return bossRound?duelArena:guardArena}
@@ -356,12 +382,24 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
   function resumeMovement(walk){
     fighter.play(walk.weight>.08?(walk.running?'Run':'Walk'):'Idle');
   }
+  function evadeProtection(){
+    const safe=moves[move]?.evade?.safe;
+    return Boolean(safe&&time>=safe[0]&&time<safe[1]);
+  }
   function protectedPlayer(){
     if(move==='GreatSage'&&time<greatSage.duration-.35)return true;
     if(move==='DragonForm'&&time>=dragonForm.change&&time<dragonForm.restore)return true;
     if(move==='StarFall'&&starfall.lift(time,fighter.rig.model.scale.x)>.85)return true;
-    const safe=moves[move]?.evade?.safe;
-    return invul>0||Boolean(safe&&time>=safe[0]&&time<safe[1]);
+    return invul>0||evadeProtection();
+  }
+  function rewardEvade(hero){
+    if(preciseEvade)return;
+    preciseEvade=true;
+    gainRage(8);
+    hold=Math.max(hold,.032);
+    mist.burst(contact,escapeDir.x,escapeDir.z,.68,true);
+    clouds.impact(hero.position,.58,escapeDir);
+    sound('evade');
   }
   function canFollowEvade(){
     const evade=moves[move]?.evade;
@@ -372,7 +410,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     return !move&&walk.running&&walk.weight>.25?'RushCombo':'Attack1';
   }
   function comboWindow(){
-    if(phase!=='active'||bound||cancelEvade||!hit.size)return null;
+    if(phase!=='active'||bound||recall.active||cancelEvade||!hit.size)return null;
     const heavy=move==='HeavyAttack';
     if(!heavy&&move!=='Attack1'&&move!=='RushCombo'&&move!=='Counter')return null;
     const hits=moves[move].hits,beat=hits[hitIndex];
@@ -387,19 +425,45 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     if(index===0)sound('thunder');
     if(index<6){
       clouds.impact(at,index===0?1.23:.81);
-      mist.burst(at,origin.x-at.x,origin.z-at.z,index?.86:1.23,true);
+      mist.burst(at,origin.x-at.x,origin.z-at.z,index?.86:1.23,true,true);
     }
   }
   function attack(hero,walk,kind){
     if(phase!=='active'||bound>0||move==='DragonForm')return;
+    if(recall.active){
+      if(kind==='light')recall.pull();
+      return;
+    }
     const cost=skillRageCost(kind);
+    if(kind==='recall'){
+      if(move||clinch||hold||recallCooldown>0||!hasRage(cost,true))return;
+      let target=null,nearest=flyingStaff.range;
+      for(const g of enemies){
+        if(!g.hp||!g.anchor.visible)continue;
+        const d=hero.position.distanceTo(g.anchor.position);
+        if(d<=nearest){target=g;nearest=d}
+      }
+      if(!target){notify('回天棍 · 靠近目标');return}
+      rage-=cost;recallCooldown=flyingStaff.cooldown;
+      recall.begin(fighter,target,hero);
+      walk.yaw=Math.atan2(hero.position.x-target.anchor.position.x,hero.position.z-target.anchor.position.z);
+      startMove('Attack1',hero,walk);
+      notify('回天棍');sound('rise');return;
+    }
     if(clinch){
       if(kind==='light')blockFollow='Counter';
       return;
     }
     if(kind==='block'){
+      if(bossRound&&moves[move]?.evade&&canFollowEvade()){
+        queuedRoll=null;queuedAttack='block';return;
+      }
       if(caught())blockFollow='BlockAgain';
-      else if(!move&&!hold){blockFollow=null;startMove('Block',hero,walk)}
+      else if(bossRound&&quickStrikes.has(move)&&hit.has(bossEnemy)&&!comboFollow&&!cancelEvade&&
+          (move!=='Attack1'||time<moves.Attack1.takeoff)){
+        // Convert confirmed contact straight into a guard, even in hit stop.
+        blockFollow=null;bufferedLight=false;startMove('Block',hero,walk);
+      }else if(!move&&!hold){blockFollow=null;startMove('Block',hero,walk)}
       return;
     }
     if(moves[move]?.blocking){
@@ -418,7 +482,8 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
           return;
         }
       }
-      if(kind!=='heavy'&&canFollowEvade())queuedAttack=kind;
+      if(kind!=='heavy'&&(canFollowEvade()||
+          (kind==='light'&&spec.evade&&preciseEvade&&!queuedRoll)))queuedAttack=kind;
       if(kind==='light'&&!cancelEvade&&!comboFollow){
         if(move==='Attack1'){
           if(lightBeats<spec.hits.length)lightBeats++;
@@ -466,6 +531,21 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     }
     if(kind==='light')startMove(lightMove(walk),hero,walk);
   }
+  const contactMotion=new T.Vector3(),segment=new T.Vector3(),delta=new T.Vector3();
+  // A spinning segment can travel in opposite directions at its ends.
+  // Interpolate displacement at the point which actually touched.
+  function sampleMotion(start,end,oldStart,oldEnd,trim=0){
+    segment.subVectors(b,a);
+    const u=T.MathUtils.clamp(delta.subVectors(contact,a).dot(segment)/Math.max(.0001,segment.lengthSq()),0,1);
+    contactMotion.subVectors(start,oldStart).lerp(delta.subVectors(end,oldEnd),trim+(1-trim)*u);
+  }
+  function contactTwist(push,centre){
+    const side=push.z*contactMotion.x-push.x*contactMotion.z;
+    const lever=(contact.z-centre.z)*push.x-(contact.x-centre.x)*push.z;
+    const lateral=side/Math.max(.012,contactMotion.length());
+    push.set(push.x+.58*lateral*push.z,0,push.z-.58*lateral*push.x).normalize();
+    return T.MathUtils.clamp(1.35*lateral+.85*lever,-1,1);
+  }
   function touches(g,p,tip,heel,from,to){
     const lift=g.boss?g.liftHeight:0;
     const height=g.boss&&!g.body.visible?2.15:g.height;
@@ -475,11 +555,16 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     for(let i=0;i<=n;i++){
       const t=T.MathUtils.lerp(from,to,i/n);
       a.lerpVectors(lastHeel,heel,t);b.lerpVectors(lastTip,tip,t);
-      if(capsuleContact(a,b,lower,upper,contact)<radius*radius)return true;
+      if(capsuleContact(a,b,lower,upper,contact)<radius*radius){
+        if(g.boss)sampleMotion(heel,tip,lastHeel,lastTip);
+        return true;
+      }
     }
     return false;
   }
-  function hitBeat(force){
+  let kickSide=1;
+  function hitBeat(force,side=1){
+    kickSide=side;
     impactAge=0;impactForce=force;
   }
   // Only direct, frontal contacts can be caught. Area damage and binding
@@ -525,14 +610,14 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     }
     hold=Math.max(hold,perfect?.084:lock?.07:.038);
     if(lock)reaction='Clinch';
-    hitBeat(force);sound('guard');
-    sweepFx.impact(point,camera,force+.36,playerPush,'guard');
-    clouds.impact(hero.position,force);
+    hitBeat(force,left?.72:-.72);sound('guard');
+    sweepFx.impact(point,camera,force+.36,playerPush,perfect?'clash':'guard');
+    clouds.impact(hero.position,force,playerPush);
     mist.burst(point,playerPush.x,playerPush.z,force,true);
     notify(perfect?'完美格挡':lock?'角力':'格挡');
     return true;
   }
-  function damagePlayer(impact,damage,attacker,hero,camera,lightning=false){
+  function damagePlayer(impact,damage,attacker,hero,camera,lightning=false,melee=false){
     comboFollow=null;
     hp=Math.max(0,hp-damage);invul=1.05;
     if(hp)gainRage(6);
@@ -542,18 +627,20 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     const force=damage>=3?1.25:damage===2?.97:.64;
     // Finish a planted spin or airborne arc before handing control back.
     // Blending straight to a grounded pose here would teleport the visual root.
-    const committed=move==='GreatSage'||move==='SweepingStrike'||move==='StarFall'||move==='Roll'||
+    const committed=recall.active||move==='GreatSage'||move==='SweepingStrike'||move==='StarFall'||move==='Roll'||
       (move==='Attack1'&&time>=moves.Attack1.takeoff&&time<moves.Attack1.landing);
     reaction=committed?null:damage>=2?'Knockdown':'Stagger';
     playerKick=force*(reaction==='Knockdown'?11:5.5);
-    fighter.recoil(playerPush,reaction?force*.55:force);
+    enemyPush.copy(playerPush);
+    const twist=melee?contactTwist(enemyPush,hero.position):0;
+    fighter.recoil(enemyPush,reaction?force*.55:force,twist*force*.22);
     hold=Math.max(hold,damage>=3?.072:damage===2?.052:.032);
-    hurtAge=0;hurtForce=force;hitBeat(force);
+    hurtAge=0;hurtForce=force;hitBeat(force,melee?twist:1);
     const point=move==='GreatSage'?impact:visibleHit(impact,heroHips,heroHead,.23);
     sweepFx.impact(point,camera,force,playerPush,lightning?'thunder':damage>=2?'heavy':'light');
     if(!lightning){
-      clouds.impact(point,force);
-      if(bossRound)sound(damage>=2?'hit':'tap');
+      clouds.impact(point,force,melee?enemyPush:null);
+      sound(damage>=2?'hit':'tap');
     }
     notify('受到攻击');
   }
@@ -566,7 +653,9 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     return capsuleContact(a,b,lower,upper,contact)<.66*.66;
   }
   function strikeBossPlayer(g,attack,before,after,hero,camera){
-    if(protectedPlayer()||attack.radius)return false;
+    const melee=!isSpell(g.strikingWith);
+    const evading=melee&&!invul&&evadeProtection();
+    if((!evading&&protectedPlayer())||attack.radius)return false;
     lower.copy(hero.position).addScaledVector(up,.43);
     upper.copy(hero.position).addScaledVector(up,1.82);
     const samples=Math.max(1,Math.ceil(blade.distanceTo(lastBlade)*(after-before)/.14));
@@ -579,7 +668,9 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
           capsuleContact(a,b,lastHeel,lastTip,contact)<.16**2&&
           catchStrike(g,attack.damage,hero,camera))return true;
       if(capsuleContact(a,b,lower,upper,contact)<.60*.60){
-        if(isSpell(g.strikingWith)||!catchStrike(g,attack.damage,hero,camera))damagePlayer(contact,attack.damage,g.anchor,hero,camera);
+        if(evading){rewardEvade(hero);return true}
+        if(melee)sampleMotion(grip,blade,lastGrip,lastBlade,.32);
+        if(!melee||!catchStrike(g,attack.damage,hero,camera))damagePlayer(contact,attack.damage,g.anchor,hero,camera,false,melee);
         return true;
       }
     }
@@ -609,10 +700,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     g.body.rotation.set(0,0,0);
     g.blocks=g.lastBlock=0;
     g.opening=openingTime(id,attack);
-    g.strikingWith=id;g.lunge=0;g.speed=g.lateralSpeed=0;g.spearHit=false;
+    g.kickReady=g.kickLanded=false;g.strikingWith=id;g.lunge=0;g.speed=g.lateralSpeed=0;g.spearHit=false;
     g.recoverySide=0;
     g.castRate=spellTempo(g,id,attack.duration);
-    g.accuracy=aimStrength(g);
+    g.accuracy=Math.max(aimStrength(g),isSpell(id)?.38:0);
     g.focused=g.hp<=g.max*.5;
     g.targetLock=(groundTargetFreeze[id]??0)*g.accuracy;
     if(g.focused&&focusedLock[id])g.targetLock=Math.max(g.targetLock,focusedLock[id]);
@@ -655,19 +746,36 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       fx.target.copy(hero.position).y=floor;
       if(t>=eclipse.lock)sound('summon');
     }
+    // Limit both pursuit speed and turning response so a sidestep can break contact.
+    const cast=g.footwork,at=fx.target;
+    const dt=Math.min(t,eclipse.chaseEnd)-Math.max(before,eclipse.lock);
+    if(dt>0){
+      const dx=hero.position.x-at.x,dz=hero.position.z-at.z;
+      const speed=t<eclipse.coreHit?2.65:4.5;
+      const gain=Math.min(7,speed/Math.max(.001,Math.hypot(dx,dz)));
+      cast.vx=T.MathUtils.damp(cast.vx??0,dx*gain,9,dt);
+      cast.vz=T.MathUtils.damp(cast.vz??0,dz*gain,9,dt);
+      at.x+=cast.vx*dt;
+      at.z+=cast.vz*dt;
+    }
+    fx.pulse.set(t-eclipse.coreHit,t-eclipse.ringHit);
     fx.draw(t,g,camera);
     const core=before<eclipse.coreHit&&t>=eclipse.coreHit;
     const ring=before<eclipse.ringHit&&t>=eclipse.ringHit;
-    if(!core&&!ring)return;
-    if(core)sound('sundering');
-    sound('thunder');
-    const at=fx.target;
-    bossFx.impact(at,core?eclipse.core:eclipse.outer,core);
-    clouds.impact(at,2);
-    mist.burst(at,g.aimX,g.aimZ,1.8,true);
+    const chasing=t>=eclipse.coreHit&&before<eclipse.chaseEnd&&!cast.beamHit;
+    if(!core&&!ring&&!chasing)return;
+    if(core||ring){
+      if(core)sound('sundering');
+      sound('thunder');
+      bossFx.impact(at,core?eclipse.core:eclipse.outer,core);
+      clouds.impact(at,2);
+      mist.burst(at,g.aimX,g.aimZ,1.8,true);
+    }
     const radius=Math.hypot(hero.position.x-at.x,hero.position.z-at.z);
-    const inside=core?radius<eclipse.core:radius>=eclipse.core&&radius<eclipse.outer;
+    const inside=ring?radius>=eclipse.core&&radius<eclipse.outer:
+      chasing&&radius<(core?eclipse.core:.85);
     if(inside&&!protectedPlayer()){
+      if(!ring)cast.beamHit=true;
       contact.copy(hero.position).addScaledVector(up,.55);
       damagePlayer(contact,core?7:5,g.anchor,hero,camera,true);
     }
@@ -710,6 +818,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         bossFx.impact(p,4.8,true);sound('rise');
       }
       if(before<1.17&&t>=1.17)bossFx.impact(p,7);
+    }else if(kind==='compose'){
+      // Gather the rear foot under the shifting torso, then angle away.
+      forward=-.29*slide(.035,.30)+.13*slide(.46,.80);
+      side=g.side*.34*slide(.18,.70);
     }else if(kind==='feint')forward=Math.min(Math.max(0,d-1.6),.56*slide(0,.19));
     p.x+=x*forward+z*side;p.z+=z*forward-x*side;duelArena.confine(p);
     turnToward(g,Math.atan2(dx,dz),dt,5.5);
@@ -838,6 +950,38 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       if(!g.sweepStun){g.steps.reset();g.cool=g.enraged?.09:.18}
       return;
     }
+    // A visible wind-up gives time to move off the line. Commit to the
+    // flank before release and keep the landing vulnerable to a late cast.
+    const read=g.seen;
+    if(!g.strikingWith&&!g.footwork&&!g.follow&&!g.exposed&&!g.defendIn&&
+        d>4.5&&d<11.8&&read?.move==='SweepingStrike'&&read.time>.29&&read.time<.86&&
+        g.clock>=g.answerAt&&!bossFx.field.active&&(g.enraged||g.hp>g.max*.5)){
+      const side=dodgeSide(g,dx,dz);
+      if(side){
+        g.side=side;g.defendIn=3.25;g.answered=read.started;
+        beginStep(g,'shadow',dx,dz,d>8?'judgment':'swords');
+        if(duelArena.contains(p.x+dz*side*2.6,p.z-dx*side*2.6))
+          g.footwork.distance=Math.max(g.footwork.distance,2.6);
+        return;
+      }
+    }
+    // Read the delayed pose while recovering. Do not erase the punish
+    // window after a perfect catch, or redirect a committed attack.
+    const settling=g.footwork?.kind==='compose'&&g.footwork.elapsed>.51;
+    if(!g.strikingWith&&(!g.footwork||settling)&&!g.exposed&&!g.follow&&
+       g.clock>=g.answerAt&&g.unhurt>.24&&d<3.58&&
+       (settling||g.cool>0&&g.cool<1.1)&&!isSpell(g.choice)&&
+       (g.enraged||g.hp>g.max*.5)&&quickStrikes.has(g.seen?.move)){
+      const reply=answer(g,d,dx,dz);
+      if(reply){
+        if(settling){g.steps.reset();g.footwork=null}
+        g.choice=null;g.cool=0;g.answerAt=g.clock+2.15;
+        commitExchange(g,reply);
+        if(reply==='parry')launch(g,reply,d,hero);
+        else beginStep(g,reply,dx,dz);
+        return;
+      }
+    }
     if(g.strikingWith){
       advanceBossStrike(g,dt,hero,d,camera);
       return;
@@ -928,7 +1072,33 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     notify('杨戬踉跄');
   }
 
-  function hurtBoss(g,damage,loss,dx,dz,camera,sweep=null){
+  // Resolve a crossing before either hurt capsule. Use the actual posed
+  // segments and consume just this beat so a multi-hit string can continue.
+  const crossing=new T.Vector3();
+  function crossBlows(g,camera,heel,tip,dx,dz){
+    const id=g.strikingWith;
+    if(!quickStrikes.has(move)||!id||g.spearHit||g.breakPending||g.liftHeight>.12||
+       g.dodge||!g.weapon.visible||isSpell(id))return false;
+    const attack=yangjianMoves[id];
+    if(attack.kick||attack.palm||attack.radius||attack.lock)return false;
+    const beat=attack.beats?.find(([start,end])=>g.lunge>=start&&g.lunge<end)??attack.active;
+    if(g.lunge<beat[0]||g.lunge>=beat[1])return false;
+    g.weapon.getWorldPosition(grip);g.tip.getWorldPosition(blade);
+    if(capsuleContact(heel,tip,grip,blade,crossing)>.29**2||crossing.y<floor+.38)return false;
+    const side=dz*swingDirection.x-dx*swingDirection.z>=0?1:-1;
+    hit.add(g);g.spearHit=true;g.unhurt=0;
+    g.guard=Math.max(0,g.guard-11);g.breakPending=!g.guard;
+    gainRage(7);
+    playerPush.set(dx,0,dz);playerKick=2.6;
+    enemyPush.copy(playerPush).negate();g.pushX=-dx;g.pushZ=-dz;g.repel=.19;
+    g.recoil.start(enemyPush,.57,.22*side);fighter.recoil(playerPush,.48,-.19*side);
+    hold=Math.max(hold,.064);hitBeat(1.14,side);
+    sweepFx.impact(crossing,camera,1.42,swingDirection,'clash');
+    bossFx.flash(crossing,14);clouds.impact(crossing,1.28,enemyPush);
+    mist.burst(crossing,dx,dz,1.35,true);sound('clash');
+    return true;
+  }
+  function hurtBoss(g,damage,loss,dx,dz,camera,sweep=null,melee=false){
     const guard=g.strikingWith==='parry'&&g.lunge<1.84&&
       dx*Math.sin(g.anchor.rotation.y)+dz*Math.cos(g.anchor.rotation.y)>.35;
     g.pressure=g.clock-g.lastContact<1.15?g.pressure+1:1;
@@ -942,19 +1112,26 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     }
     hold=Math.max(hold,guard?.044:damage>=3?.074:.035);
     let point=g.body.visible?visibleHit(contact,g.hips,g.head,.32):contact;
-    if(guard&&sampled&&move!=='DragonForm'&&move!=='GreatSage'){
+    if(guard&&recall.airborne)point=contact;
+    else if(guard&&sampled&&move!=='DragonForm'&&move!=='GreatSage'){
       g.weapon.getWorldPosition(grip);g.tip.getWorldPosition(blade);
       if(capsuleContact(lastHeel,lastTip,grip,blade,blockPoint)<.48**2)point=blockPoint;
     }
-    const style=g.breakPending?'break':guard?'guard':damage>=3?'heavy':'light';
-    hitBeat(force);sweepFx.impact(point,camera,force+.35,swingDirection,style);
-    clouds.impact(point,guard?.48:force+.14);
-    mist.burst(point,-dx,-dz,force+.12,guard);
-    const side=g.pressure%2?1:-1;
+    const style=g.breakPending?'break':guard?'clash':damage>=3?'heavy':move==='Counter'?'counter':'light';
     enemyPush.set(-dx,0,-dz);
+    const side=melee?contactTwist(enemyPush,g.anchor.position):0;
+    hitBeat(force,melee?side:1);
+    sweepFx.impact(point,camera,force+.35,melee?contactMotion:swingDirection,style);
+    clouds.impact(point,guard?.62:force+.14,melee?enemyPush:null);
+    mist.burst(point,enemyPush.x,enemyPush.z,force+.12,guard);
+    if(melee&&!guard&&!g.broken&&!g.breakPending&&!g.strikingWith&&!g.footwork&&g.liftHeight<.035){
+      g.pushX=enemyPush.x;g.pushZ=enemyPush.z;
+      g.repel=Math.max(g.repel,damage>=3?.34:damage===2?.14:.046);
+    }
     g.recoil.start(enemyPush,force*.72,side*(guard?.12:damage>=3?.31:damage===2?.23:.14));
     if(guard){
       g.blocks++;g.lastBlock=g.lunge;
+      g.guardSide=side===0?openSide(g,dx,dz,.5):Math.sign(side);
       if(g.hp&&!g.breakPending&&move==='HeavyAttack'&&!bossFx.field.active){
         reaction='Clinch';playerPush.set(dx,0,dz);playerKick=3;
         fighter.recoil(playerPush,.35);
@@ -964,9 +1141,37 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       staggerFromSweep(g,sweep);
       sound('hit');
     }else if(damage>=3){
-      if(g.exposed||g.broken)g.repel=.21;
+      if(g.exposed||g.broken)g.repel=Math.max(g.repel,.21);
       sound('hit');
     }else if(!g.breakPending)sound('tap');
+    // A clean counter or a heavy finish takes the whole body off line.
+    // Keep airborne paths, spells and existing stuns intact.
+    const grounded=g.hp&&!guard&&!g.broken&&!g.breakPending&&!g.sweepStun&&
+      !g.dodge&&!awakening(g)&&g.body.visible&&g.liftHeight<.035&&!isSpell(g.strikingWith);
+    if(grounded&&((melee&&(damage>=3||move==='Counter'||damage===2&&g.pressure>=2))||
+        move==='StarFall'&&sweep===null)){
+      endBossGesture(g);
+      g.strikingWith=g.choice=g.footwork=g.follow=null;
+      g.lunge=g.speed=g.lateralSpeed=0;
+      g.sweepLift=0;g.sweepStun=g.motion.duration('sweepHit');
+      g.repel=recall.active&&move==='StarFall'?3.35:damage>=3?.78:.46;
+      g.motion.play('sweepHit',true);
+      clouds.impact(g.anchor.position,damage>=3?1.16:.81,enemyPush);
+    }
+    // Catch the return stroke while the first hit is still settling.
+    // Leave earned openings, phase transitions and spell queues intact.
+    if(melee&&g.hp&&g.clock>=g.answerAt&&!g.exposed&&!g.broken&&!g.breakPending&&
+       !g.footwork&&!g.strikingWith&&!g.follow&&!g.sweepStun&&!isSpell(g.choice)&&
+       (g.enraged||g.hp>g.max*.5)&&g.liftHeight<.035&&
+       (move==='RushCombo'&&hitIndex===0||move==='Attack1'&&hitIndex===0)&&
+       dx*Math.sin(g.anchor.rotation.y)+dz*Math.cos(g.anchor.rotation.y)>.42){
+      g.answerAt=g.clock+3.6;g.choice=null;
+      const flank=move==='Attack1'&&g.pressure>=2&&dodgeSide(g,dx,dz);
+      if(flank){
+        g.side=flank;
+        beginStep(g,'shadow',dx,dz);
+      }else startBossStrike(g,'parry');
+    }
     g.fill.scale.x=g.hp/g.max;g.fill.position.x=(g.fill.scale.x-1)*.5;
     if(!g.hp){
       endBossGesture(g);bossFx.field.reset();g.strikingWith=g.footwork=g.choice=g.follow=null;
@@ -1007,7 +1212,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       beginStep(g,'cross',chase.dx,chase.dz);
       return;
     }
-    const exit=id==='parry'?guardExit(g,distance):null;
+    const press=id==='parry'&&g.blocks===2&&distance<2.25&&g.seen&&!g.seen.evading&&
+      (g.seen.move==='Attack1'||g.seen.move==='RushCombo')&&g.lunge<1.85;
+    if(press&&g.lunge-g.lastBlock>.28)g.kickReady=true;
+    const exit=id==='parry'&&(!g.kickReady||distance>3.35)?guardExit(g,distance):null;
     if(exit||disengaging(g,distance)){
       endBossGesture(g);g.strikingWith=null;
       if(exit==='riposte'){launch(g,exit,distance,hero);return}
@@ -1018,6 +1226,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       return;
     }
     dt=readFollowup(g,dt,distance)*g.castRate;
+    // Once the return stroke has been caught, turn through the guard
+    // poses without pausing. Keep the actual kick and recovery readable.
+    if(id==='parry'&&(g.blocks>=3||press)&&g.lunge<1.82&&distance<2.8){
+      dt*=1+.46*ease(g.lunge-g.lastBlock,0,.16)*(1-ease(g.lunge,1.57,1.82));
+    }
     const before=g.lunge;g.lunge+=dt;
     adjustBossAim(g,id,attack,hero,dt,before);
     if(isSpell(id)&&id!=='storm'){
@@ -1080,6 +1293,13 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       const offset=g.bank*(drift(g.lunge)-drift(before));
       p.x+=g.aimZ*offset;p.z-=g.aimX*offset;
     }
+    if(id==='parry'&&g.blocks&&g.blocks<3){
+      // Yield around the contact, then face the opponent from the new line.
+      const u=g.lunge-g.lastBlock;
+      const drift=g.guardSide*.43*(ease(u,.01,.32)-ease(before-g.lastBlock,.01,.32));
+      p.x+=drift*g.aimZ;p.z-=drift*g.aimX;
+      turnToward(g,Math.atan2(hero.position.x-p.x,hero.position.z-p.z),dt,5.8);
+    }
     const recovery=recoverySteps[id];
     if(recovery&&g.lunge>recovery[0]){
       const [start,end,span]=recovery;
@@ -1100,11 +1320,12 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     setLift(g,airborneHeight(clip,g.lunge*rate));
     g.weapon.visible=!(id==='bow'&&g.lunge>.15&&g.lunge<1.49);
     if(id==='riptide')g.castProp.step(attack,g.lunge);
-    if(id!=='storm'&&id!=='judgment'){
+    if(id!=='storm'&&id!=='judgment'&&id!=='nova'){
       // The axe circle follows the apparition until the downswing.
       const warningStart=id==='axe'&&g.focused?attack.summon:g.targetLock;
       bossFx.warn(id,attack,p,g.anchor.rotation.y,g.impact,g.lunge,warningStart);
     }
+    if(id==='skyfall')bossFx.echo(g,before-.38,g.lunge-.38);
     if(attack.hop&&attack.beats&&before<attack.hop[3]&&g.lunge>=attack.hop[3]){
       mist.burst(a.copy(p).addScaledVector(up,.38),-g.aimX,-g.aimZ,1.04,true);
     }
@@ -1141,13 +1362,19 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     if(attack.air&&before<attack.air[0]&&g.lunge>=attack.air[0]){
       mist.burst(a.copy(p).addScaledVector(up,.26),-g.aimX,-g.aimZ,.84);
     }
-    if(active&&(attack.kick||attack.palm)&&!g.spearHit&&!protectedPlayer()){
+    const evading=active&&(attack.kick||attack.palm)&&!invul&&evadeProtection();
+    if(active&&(attack.kick||attack.palm)&&!g.spearHit&&(evading||!protectedPlayer())){
       (attack.palm?g.hand:g.foot).getWorldPosition(contact);
       if(Math.hypot(contact.x-hero.position.x,contact.z-hero.position.z)<(attack.palm ? .78 : .91)){
         g.spearHit=true;
-        if(!catchStrike(g,attack.damage,hero,camera)){
+        if(evading)rewardEvade(hero);
+        else if(!catchStrike(g,attack.damage,hero,camera)){
           damagePlayer(contact,attack.damage,g.anchor,hero,camera);
-          playerKick*=attack.palm?1.55:2.55;
+          if(attack.kick&&reaction==='Knockdown'){
+            launchBase=hero.position.y;g.kickLanded=launched=true;playerKick=0;
+            hold=Math.max(hold,.083);hitBeat(1.32,1);
+            clouds.impact(hero.position,1.18,playerPush);sound('clash');
+          }else playerKick*=attack.palm?1.55:2.55;
         }
       }
     }
@@ -1163,7 +1390,10 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     }
     const burst=attack.bolts?.find(bolt=>before<bolt.mark&&g.lunge>=bolt.mark)??attack;
     if(id!=='storm'&&burst.radius&&before<burst.mark&&g.lunge>=burst.mark){
-      if(id==='axe'){
+      if(id==='nova'){
+        sound('sundering');
+        sweepFx.impactGlow.set(g.impact.x,g.impact.y+.24,g.impact.z,2.1);
+      }else if(id==='axe'){
         sound('sundering');
         sweepFx.axeImpact(g.impact);
       }else if(attack.bolts){
@@ -1178,15 +1408,41 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         damagePlayer(contact,burst.damage,g.anchor,hero,camera);
         if(id==='seal'&&hp>0){
           // Keep the visible pose but discard the interrupted attack and its pending hits.
-          bound=sealDuration;boundYaw=hero.rotation.y;
+          recall.reset();bound=sealDuration;boundYaw=hero.rotation.y;
           playerKick=0;cancelEvade=queuedRoll=queuedAttack=reaction=null;
           bufferedLight=sampled=false;hit.clear();fx.cut();sweepFx.cut();
           move=null;time=0;sound('guard');notify('定身术 · 被定身');
         }
       }
     }
+    // A miss can turn into one flanking pursuit before the recovery
+    // finishes. The next exchange always has a normal punish window.
+    if((id==='riposte'||id==='cleave')&&!g.spearHit&&g.lunge>=attack.active[1]+.11&&
+       g.lunge<attack.active[1]+.16&&distance>1.6&&distance<4.8&&
+       g.clock>=g.answerAt&&!g.breakPending&&!g.follow&&!bossFx.field.active&&
+       (g.seen?.evading||g.seen?.move==='Counter')){
+      const side=dodgeSide(g,g.aimX,g.aimZ);
+      if(side){
+        g.answerAt=g.clock+3.6;g.side=side;
+        endBossGesture(g);g.strikingWith=null;
+        beginStep(g,'shadow',g.aimX,g.aimZ);
+        mist.burst(p,g.aimX,g.aimZ,1.15,true);
+        return;
+      }
+    }
     if(g.lunge>=attack.duration){
+      const followKick=g.kickLanded&&id==='parry'&&distance>4.1&&!bossFx.field.active;
       endBossGesture(g);g.strikingWith=null;g.cool=g.opening.cool;
+      if(followKick){
+        // Aim across the recovery lane. A wall, missed kick or block
+        // leaves the ordinary close-range options available instead.
+        const o=g.seen;
+        const across=o?Math.abs(o.vx*g.aimZ-o.vz*g.aimX):0;
+        const next=across>1.45?'swords':g.recentSpells[0]==='judgment'?'bow':'judgment';
+        g.choice=g.follow=null;
+        turnToward(g,Math.atan2(hero.position.x-p.x,hero.position.z-p.z),dt,8);
+        commitExchange(g,next);launch(g,next,distance,hero);return;
+      }
       if(id==='storm')g.cool=g.enraged&&distance>5.8?.88:1.18;
       if(id==='seal'||(id==='tiger'&&distance>3.3)){
         g.choice=distance>4?'dash':'whirl';
@@ -1205,9 +1461,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     // Sample the actual IK-constrained weapon through the fast turn, including on slow frames.
     impactAge+=dt;hurtAge+=dt;
     if(phase==='active'){
+      recallCooldown=Math.max(0,recallCooldown-dt);
       sageCooldown=Math.max(0,sageCooldown-dt);
       sweepCooldown=Math.max(0,sweepCooldown-dt);
     }
+    if(move!=='SweepingStrike')crescent.reset();
     if(phase==='active')dragonCooldown=Math.max(0,dragonCooldown-dt);
     // Ease the view above nearby guards rather than drawing through them.
     let nearest=4.5;
@@ -1219,7 +1477,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       }
     }
     crowd=T.MathUtils.damp(crowd,1-ease(nearest,1.9,4.5),8,dt);
-    const slices=move||bossRound?Math.max(1,Math.ceil(dt*90)):1;
+    const slices=move||bossRound||recall.active?Math.max(1,Math.ceil(dt*90)):1;
     for(let i=0;i<slices;i++)advance(dt/slices,hero,walk,tip,heel,camera,input);
     if(bossRound){
       if(phase!=='active'||!bossEnemy.hp){bound=0;array.reset()}
@@ -1268,6 +1526,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     }
   }
   function beginClinch(hero,walk){
+    recall.reset();
     const g=bossEnemy;
     endBossGesture(g);
     g.strikingWith=g.choice=g.follow=g.footwork=null;
@@ -1276,18 +1535,47 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     comboFollow=cancelEvade=queuedRoll=queuedAttack=reaction=blockFollow=null;
     bufferedLight=sampled=false;hit.clear();fx.cut();sweepFx.cut();bossFx.cut();
     move='Clinch';time=0;fighter.play(move);
-    clinch=createClinch(hero,walk,g);
+    clinch=createClinch(hero,walk,g,fighter);
     notify('角力');
   }
   function stepClinch(dt,hero,walk,tip,heel,camera){
     const g=bossEnemy,before=time;
+    // Stretch the release for the promo only. Keep the mixer clock and
+    // ordinary player counters on their original timeline.
+    const prior=soloTime;
+    if(solo){
+      solo.restore();
+      const inserted=Math.min(soloDuration-soloTime,Math.max(0,time+dt-2.27));
+      soloTime+=inserted;
+      dt-=inserted;
+    }
     time=Math.min(clinchDuration,time+dt);
-    clinch.orient(time);
-    fighter.step(time-before,walk,tip,heel);
-    g.steps.restore();g.motion.step(time-before);
-    clinch.place(time,tip,heel,displaceHero);
-    fighter.plantClinch(time);g.steps.step('clinch',time);
-    bossFx.step(dt);
+    const pose=clinchPoseTime(time),elapsed=pose-clinchPoseTime(before);
+    clinch.restore();
+    clinch.orient(pose);
+    fighter.step(elapsed,walk,tip,heel);
+    g.motion.step(elapsed);
+    clinch.pose(pose,tip,heel);
+    clinch.place(pose,tip,heel,displaceHero);
+    sweepFx.follow(hero.position,tip,heel,move,pose,0,false);
+    fighter.plantClinch(pose);g.steps.step('clinch',pose);
+    if(solo&&soloTime>0){
+      solo.sample(soloTime);
+      fighter.spinCloth(soloTime-prior,soloTime);
+      fighter.rig.tip.getWorldPosition(tip);fighter.rig.heel.getWorldPosition(heel);
+      if(prior<.39&&soloTime>=.39)sound('evade');
+      if(prior<.83&&soloTime>=.83)sound('rise');
+      if(prior<1&&soloTime>=1){
+        clouds.impact(g.anchor.position,.81);
+        sound('evade');
+      }
+      if(prior<1.31&&soloTime>=1.31){
+        clouds.impact(hero.position,1.26);
+        mist.burst(hero.position,0,1,.64,true);
+        sound('tap');
+      }
+    }
+    bossFx.step(dt+soloTime-prior);
     for(const beat of [.26,.69,1.25,1.72,1.91]){
       if(before>=beat||time<beat)continue;
       g.weapon.getWorldPosition(grip);g.tip.getWorldPosition(blade);
@@ -1297,12 +1585,13 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       bossFx.flash(blockPoint,split?12:4);
       clouds.impact(beat===1.25?g.anchor.position:hero.position,split?1.07:.49);
       if(split||beat===.26||beat===1.25){
-        sweepFx.impact(blockPoint,camera,split?1.16:.48,playerPush,'guard');
+        sweepFx.impact(blockPoint,camera,split?1.52:.58,playerPush,split?'clash':'guard');
         sound('guard');
       }
       if(split)mist.burst(blockPoint,playerPush.x,playerPush.z,1.22,true);
     }
     if(time>=clinchDuration){
+      solo?.restore();solo=null;
       clinch=null;move=null;time=0;sampled=false;
       g.motion.play('idle');g.cool=.46;g.exposed=true;
       if(blockFollow)startMove(blockFollow,hero,walk);
@@ -1314,7 +1603,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     if(!root.visible&&!bossRound)return;
     if(move==='SweepingStrike')hero.rotation.y=sweepYaw;
     mist.step(dt);
-    const frozen=Math.min(dt,hold);hold-=frozen;dt-=frozen;
+    // Spread the same time debt over the follow-through. Light contacts
+    // never freeze a pose. Keep the hard accent for heavy impacts.
+    const flow=bossRound&&phase==='active'&&!reaction&&
+      (quickStrikes.has(move)||caught()&&hold<.05);
+    const frozen=Math.min(dt*(flow?.48:1),hold);hold-=frozen;dt-=frozen;
     sweepFx.step(dt,camera,frozen);
     if(dt<=0)return;
     if(clinch){stepClinch(dt,hero,walk,tip,heel,camera);return}
@@ -1332,12 +1625,31 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     if(blockFollow&&caught()&&time>=(move==='BlockHigh'?.23:.12)){
       startMove(blockFollow,hero,walk);blockFollow=null;
     }
+    if(active&&!bound)recall.advance(dt,id=>{
+      startMove(id,hero,walk);
+      if(id==='StarFall'){sweepFx.cut();sound('summon')}
+      else sound('rise');
+    });
     const before=time, spec=moves[move];
     const giant=move==='GreatSage',ultimate=move==='SweepingStrike',falling=move==='StarFall',dragonCast=move==='DragonForm';
     if(active&&bound)waveAge+=dt;
     if(active&&!bound){
       const planted=falling&&time+dt>=starfall.touchdown;
       if(planted)playerKick=0;
+      if(launched&&move==='Knockdown'){
+        const progress=t=>Math.min(1,t/.49);
+        const u=progress(time+dt),v=progress(time);
+        const distance=5.65*(u-v)*(1.33-.33*(u+v))+
+          1.12*(ease(time+dt,.49,.84)-ease(time,.49,.84));
+        displaceHero(hero,walk,playerPush.x*distance,playerPush.z*distance);
+        hero.position.y=launchBase+4.68*u*(1-u);
+        if(v<1&&u===1){
+          clouds.impact(hero.position,1.62,playerPush);
+          mist.burst(a.copy(hero.position).addScaledVector(up,.31),playerPush.x,playerPush.z,1.52,true);
+          sound('hit');hitBeat(.81,-.35);
+        }
+        if(time+dt>=.84)launched=false;
+      }
       if(playerKick>.02){
         const damping=Math.exp(-15*dt),distance=playerKick*(1-damping)/15;
         displaceHero(hero,walk,playerPush.x*distance,playerPush.z*distance);
@@ -1345,7 +1657,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       }
       time+=dt;waveAge+=dt;
       if(spec?.evade)moveEvade(hero,walk,spec,before);
-      if(!move&&bossRound&&walk.weight<.08&&!bound){
+      if(!move&&recall.turnIn>0){
+        const delta=signedAngle(faceEnemy(hero,walk)-walk.yaw);
+        walk.yaw+=delta*(1-Math.exp(-dt*24*recall.turnIn));
+        hero.rotation.y=walk.yaw;
+      }else if(!move&&bossRound&&walk.weight<.08&&!bound){
         const delta=faceEnemy(hero,walk)-walk.yaw;
         walk.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-10*dt));
         hero.rotation.y=walk.yaw;
@@ -1363,7 +1679,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         if(before<greatSage.climb+.91&&time>=greatSage.climb+.91)sound('summon');
         if(before<greatSage.climb+13.3&&time>=greatSage.climb+13.3)sound('rise');
       }else if(move==='Attack1'){
-        steerLight(hero,walk,input,spec,before,dt);
+        if(recall.active){
+          const delta=faceEnemy(hero,walk)-walk.yaw;
+          walk.yaw+=signedAngle(delta)*(1-Math.exp(-22*dt));
+          hero.rotation.y=walk.yaw;
+        }else steerLight(hero,walk,input,spec,before,dt);
       }else if(move&&before<(falling?.07:.15)){
         walk.yaw=turnedFrom+turn*ease(time,0,falling?.07:.15);
         hero.rotation.y=walk.yaw;
@@ -1395,7 +1715,8 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         hero.rotation.y=sweepYaw;
       }
       if(walk.running&&!move)walk.focusYaw=faceEnemy(hero,walk);
-      fighter.step(dt,walk,tip,heel);
+      fighter.step(dt,walk,tip,heel,recall.active);
+      if(recall.active)recall.follow(hero,tip,heel,walk.phase);
       if(giant)sage.align(fighter.rig,greatSage.phase(greatSage.story(time)),tip,heel,floor);
       // The planted foot shifts the visible body away from the controller
       // during the spin. Anchor the arc, camera and shock at the actual hips.
@@ -1408,12 +1729,15 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     }
     const index=active&&spec?spec.hits.findIndex(([begin,end],i)=>
       (move!=='Attack1'||i<lightBeats)&&time>=begin&&before<end):-1;
-    const striking=index>=0;
+    const striking=index>=0&&!recall.airborne;
     const window=striking?spec.hits[index]:null;
 
-    if(striking&&index!==hitIndex){hit.clear();hitIndex=index;fx.cut();sweepFx.cut()}
+    if(striking&&index!==hitIndex){
+      sound(ultimate||move==='HeavyAttack'?'sweep':'swing');
+      hit.clear();hitIndex=index;fx.cut();sweepFx.cut();
+    }
     const trail=spec?.trail??window;
-    fx.step(dt,active&&!striking&&inWindow(time,trail),tip,heel,.19);
+    fx.step(dt,active&&!recall.airborne&&!striking&&inWindow(time,trail),tip,heel,.19);
     if(bossRound){
       bossFx.step(dt);
       if(!active||(!bossEnemy.strikingWith&&!bossEnemy.footwork))bossFx.conceal();
@@ -1422,11 +1746,22 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     const t0=striking?T.MathUtils.clamp((window[0]-before)/dt,0,1):0;
     const t1=striking?T.MathUtils.clamp((window[1]-before)/dt,0,1):0;
     const shock=ultimate&&before<strike.release&&time>=strike.release;
+    // Lock the direction during the wind-up. A later sidestep can
+    // escape the arc, without giving either actor invulnerability.
+    if(bossRound&&ultimate&&before<strike.windup&&time>=strike.windup)
+      arcTarget.copy(bossEnemy.anchor.position);
+    const ranged=shock&&bossRound&&!hit.size&&hero.position.distanceTo(bossEnemy.anchor.position)>3.25;
+    if(ranged){
+      crescent.launch(hero.position,arcTarget);
+      clouds.impact(hero.position,1.03);
+      sound('rise');
+    }
     const heavy=move==='HeavyAttack';
     const land=giant?greatSage.climb+greatSage.land:starfall.land;
     const landing=(giant||falling)&&before<land&&time>=land;
     if(landing){
       starCentre.copy(giant?sage.mark:heel).setY(floor+.09);
+      recall.land(starCentre,walk.yaw);
       sweepFx.cleave(starCentre,walk.yaw,floor,camera);
       if(!giant)clouds.impact(starCentre,1.84);
       mist.ground(starCentre,walk.yaw,floor);
@@ -1448,7 +1783,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     // strokes, and separate them before resuming so they never bridge a pause.
     if(striking){
       if(speed>3.2){
-        const weight=ultimate?1.22:heavy?1.13:index===2?1.06:.89;
+        const weight=ultimate?1.22:heavy?1.13:move==='Counter'?1.23:index===2?1.14:bossRound?1.02:.89;
         sweepFx.trace(strikingEnd,staffHand,previousEnd,lastHand,t0,t1,weight);
       }else if(sweepFx.slash.tracing)sweepFx.cut();
     }
@@ -1458,7 +1793,12 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       mist.ground(tip,hero.rotation.y,floor);
       hitBeat(.72);
     }
-    if(shock)sweepFx.release(spinCentre,camera);
+    if(shock&&!ranged){
+      // The short link keeps the circular arc but leaves the next takeoff
+      // visible above the clouds. The standalone skill keeps its full wave.
+      if(recall.active)clouds.impact(spinCentre,1.14);
+      else sweepFx.release(spinCentre,camera);
+    }
     if(active&&!bossRound)heroNdc.copy(hero.position).addScaledVector(up,1.05).project(camera);
     let simultaneous=enemies.filter(g=>g.hp>0&&g.strikingWith).length;
     for(const g of enemies){
@@ -1502,6 +1842,24 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         const left=1.1-Math.hypot(hero.position.x-p.x,hero.position.z-p.z);
         if(left>0&&!g.strikingWith){p.x-=dx*left;p.z-=dz*left;duelArena.confine(p)}
       }
+      // Both the free shaft and the advancing shock can miss. Only the
+      // actual contact drives recoil, damage, health bars and sound.
+      const freeHit=recall.airborne&&recall.touch(g,contact);
+      const waveHit=!landing&&!hit.has(g)&&recall.waveHit(g,contact);
+      if(freeHit||waveHit){
+        const damage=waveHit?5:2;
+        if(g.boss){
+          hurtBoss(g,damage,waveHit?22:8,dx,dz,camera,waveHit?true:null);
+        }else{
+          hit.add(g);g.hp=Math.max(0,g.hp-damage);g.stun=.34;
+          g.lunge=0;g.strikingWith=null;g.cool=.7;
+          g.kick=waveHit?6:2.8;g.pushX=-dx;g.pushZ=-dz;
+          g.fill.scale.x=g.hp/g.max;g.fill.position.x=(g.hp/g.max-1)*.5;
+          sweepFx.impact(contact,camera,1.2,enemyPush.set(-dx,0,-dz),'heavy');
+          sound('hit');
+          if(!g.hp){g.sweptAway=true;g.bar.visible=false;continue}
+        }
+      }
       const contactStrike=ultimate&&striking&&!hit.has(g)&&touches(g,p,tip,heel,t0,t1);
       const cloudStrike=shock&&!hit.has(g)&&d<(g.boss?3.25:3.6)&&(!g.boss||g.liftHeight<.55);
       // A jumping target can clear the cloud shock but still intersect
@@ -1529,10 +1887,12 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       const finisher=index===2||(spec?.advance&&index===spec.hits.length-1);
       const power=giant?greatSage.damage:dragonHit?(g.boss&&dragonHits>0?dragonForm.breathDamage:dragonForm.damage):falling?starfall.damage:heavy?3:finisher?2:1;
       if(g.boss){
-        const connects=!starHit&&!ultimate&&striking&&!hit.has(g)&&d<4.4&&touches(g,p,tip,heel,t0,t1);
-        if(starHit||dragonHit||connects||contactStrike||cloudStrike){
+        const arcHit=ultimate&&!hit.has(g)&&crescent.step(dt,g,contact);
+        const inReach=!starHit&&!ultimate&&striking&&!hit.has(g)&&d<4.4;
+        const connects=inReach&&!crossBlows(g,camera,heel,tip,dx,dz)&&touches(g,p,tip,heel,t0,t1);
+        if(starHit||dragonHit||connects||contactStrike||cloudStrike||arcHit){
           if(cloudStrike&&!contactStrike)contact.copy(p).addScaledVector(up,.65);
-          const damage=ultimate?(contactStrike?strike.multiplier:1):power;
+          const damage=arcHit?2:ultimate?(contactStrike?strike.multiplier:1):power;
           if(connects)rewardStrike();
           const dragonGuard=dragonHits>0?10:dragonForm.guardDamage;
           if(dragonHit){
@@ -1540,7 +1900,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
             dragonNextHit=time+dragonForm.breathInterval;
           }
           hurtBoss(g,damage,giant?65:dragonHit?dragonGuard:falling?39:ultimate?20:heavy?26:8,dx,dz,camera,
-            ultimate?contactStrike:null);
+            arcHit&&isSpell(g.strikingWith)?null:ultimate?contactStrike:null,connects||contactStrike);
         }
         if(g.hp){
           duelAI(g,dt,hero,camera,d,dx,dz);
@@ -1549,6 +1909,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         continue;
       }
       if(contactStrike||cloudStrike){
+        sound('hit');
         g.pushX=-dx;g.pushZ=-dz;
         if(contactStrike){
           const span=b.distanceTo(a);
@@ -1575,6 +1936,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       }
       if(starHit||dragonHit||(!ultimate&&striking&&!hit.has(g)&&d<4.4&&touches(g,p,tip,heel,t0,t1))){
         if(!hit.size){
+          sound(heavy||finisher||starHit||dragonHit?'hit':'tap');
           hold=Math.max(hold,heavy?.065:.035);
           hitBeat(heavy?.78:finisher?.58:.36);
         }
@@ -1582,7 +1944,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         hit.add(g);g.hp=Math.max(0,g.hp-power);g.stun=.38;g.lunge=0;g.strikingWith=null;g.cool=.8;
         g.kick=giant||falling||dragonHit?6:heavy?3.5:2.4;g.pushX=-dx;g.pushZ=-dz;
         g.fill.scale.x=g.hp/g.max;g.fill.position.x=(g.hp/g.max-1)*.5;
-        sweepFx.impact(contact,camera,heavy?1.32:finisher?1.14:1,swingDirection);
+        sweepFx.impact(contact,camera,heavy?1.32:finisher?1.14:1,swingDirection,heavy?'heavy':finisher?'default':'light');
         mist.burst(contact,-dx,-dz,heavy?1.3:.82);
         if(!g.hp){g.sweptAway=(move==='Attack1'&&index===2)||giant||falling||dragonHit;g.bar.visible=false;notify('天兵败退')}
       }
@@ -1638,9 +2000,11 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       }
       g.motion.step(dt,distanceWalked);
       g.recoil?.step(dt);
-      if(liveSpear&&!protectedPlayer()&&spearTouches(g,hero)){
+      const evading=liveSpear&&!invul&&evadeProtection();
+      if(liveSpear&&(evading||!protectedPlayer())&&spearTouches(g,hero)){
         g.spearHit=true;
-        if(!catchStrike(g,1,hero,camera))damagePlayer(contact,1,g.anchor,hero,camera);
+        if(evading)rewardEvade(hero);
+        else if(!catchStrike(g,1,hero,camera))damagePlayer(contact,1,g.anchor,hero,camera);
       }
       g.fill.material.color.setHex(g.strikingWith&&g.lunge<.30?0xffed8d:g.color);
     }
@@ -1680,7 +2044,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       }
       lastHeel.copy(heel);lastTip.copy(tip);lastHand.copy(staffHand);
       if(!hp){
-        phase=bossRound?'boss-lost':'lost';sweepFx.active=false;if(bossRound)endBossGesture(bossEnemy);move=null;fighter.leave();notify('败下阵来');
+        sound('lost');recall.reset();phase=bossRound?'boss-lost':'lost';sweepFx.active=false;if(bossRound)endBossGesture(bossEnemy);move=null;fighter.leave();notify('败下阵来');
         return;
       }
       // Resolve the whole contact slice before changing the move. All enemies
@@ -1703,7 +2067,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
           waveDelay+=dt;
           if(waveDelay>=.82){waveDelay=0;hp=Math.min(maxHealth,hp+2);releaseWave(hero.position);notify('第二队天兵从侧翼压上')}
         }else{
-          phase=bossRound?'won':'cleared';sweepFx.active=false;move=null;fighter.leave();
+          sound('win');recall.reset();phase=bossRound?'won':'cleared';sweepFx.active=false;move=null;fighter.leave();
           notify(bossRound?'杨戬败退':'天兵已清');
           return;
         }
@@ -1720,7 +2084,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         }
         return;
       }
-      const stopLight=move==='Attack1'&&time>=(lightBeats===spec.hits.length?spec.release:spec.hits[lightBeats-1][1]+.018);
+      const stopLight=move==='Attack1'&&(recall.chasing||time>=(lightBeats===spec.hits.length?spec.release:spec.hits[lightBeats-1][1]+.018));
       const resume=!cancelEvade&&!comboFollow&&(stopLight||
         (spec?.evade&&time>=spec.evade.land&&(walk.weight>.08||queuedRoll||queuedAttack))||
         (spec?.advance&&time>=spec.release&&(walk.weight>.08||bufferedLight)));
@@ -1755,14 +2119,19 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       heroHips=fighter.rig.legs[0].top.parent;lightCharacter(fighter.rig.model);
     },
     retryBoss(){
+      recall.reset();
       clinch=null;
       comboFollow=null;
       bossEnemy.castProp.reset();
+      crescent.reset();launched=false;
       bound=0;bossFx.reset();array.reset();clouds.reset();mist.reset();
       sweepFx.axeWave.w=1;
       bossEnemy.bar.visible=false;
       phase='cleared';hp=maxHealth;bossRound=false;enemies=guards;
     },
+    get recallCooldown(){return Math.ceil(recallCooldown)},
+    get recallActive(){return recall.active},
+    recallPursuit(hero,input){return recall.pursuit(hero,input,arena())},
     get sageCooldown(){return Math.ceil(sageCooldown)},
     get sweepCooldown(){return Math.ceil(sweepCooldown)},
     sageCamera(camera,hero){if(move==='GreatSage')sage.direct(camera,hero,time)},
@@ -1773,6 +2142,7 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
       (1-ease(time,dragonForm.restore-.12,dragonForm.duration)):0},
     get starLift(){return move==='StarFall'?starfall.lift(time,fighter.rig.model.scale.x):0},
     get attacking(){
+      if(recall.active)return true;
       if(clinch||bound>0||hold>0)return true;
       if(!move)return false;
       if(moves[move].blocking||move==='GreatSage'||move==='StarFall'||move==='DragonForm'||moves[move].reaction)return true;
@@ -1783,6 +2153,19 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     },
     get arena(){return arena()},
     get phase(){return phase},
+    startCloseExchange(hero,walk){
+      solo=makeSolo(fighter.rig.model,bossEnemy.body);
+      soloTime=0;
+      bossEnemy.guard=65;
+      startBossStrike(bossEnemy,'parry');
+      attack(hero,walk,'light');
+      attack(hero,walk,'light');
+    },
+    startShowcaseSpell(){
+      beginStep(bossEnemy,'eclipse',0,1);
+      sound('rise');
+    },
+    get cleanView(){return cleanView},
     set cleanView(value){cleanView=value},
     get crowd(){return crowd},
     get liftFraming(){
@@ -1798,15 +2181,20 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
     // Stay below the airborne guards until the front fills the frame.
     get overhead(){return sweepFx.wave.w<.185?0:1-ease(sweepFx.wave.w,.47,.87)},
     get contactZoom(){return impactForce*(1-ease(impactAge,0,.16))},
-    get sweepTurn(){return move==='SweepingStrike'?ease(time,strike.windup,strike.release):0},
+    get sweepTurn(){return !recall.active&&move==='SweepingStrike'?ease(time,strike.windup,strike.release):0},
     get shake(){
       const t=time-strike.windup;
       const sweep=move==='SweepingStrike'&&t>0&&t<.16?strike.shake*Math.sin(t*104)*(1-t/.16):0;
       const hit=impactAge<.22?.095*impactForce*Math.cos(impactAge*62)*(1-impactAge/.22)**2:0;
-      return sweep+hit;
+      return sweep+hit*kickSide;
+    },
+    get impactDip(){
+      const t=impactAge;
+      return t<.24?.10*impactForce*Math.sin(t*35)*(1-t/.24)**2:0;
     },
     get hurtFlash(){return hurtAge<.30?.32*hurtForce*(1-hurtAge/.30)**2:0},
     get attackCloseup(){
+      if(recall.active&&move!=='StarFall')return 0;
       if(move==='StarFall')return starfall.closeup(time);
       if(move==='HeavyAttack')return .65*ease(time,0,.36)*(1-ease(time,.74,1.28));
       if(move==='Attack1')return .86*ease(time,0,.30)*(1-ease(time,moves.Attack1.cancel[0],moves.Attack1.duration));
@@ -1864,17 +2252,19 @@ export function createGateSkirmish(scene,reflection,notify,densityMap,useEtc2,re
         enemies.filter(enemy=>enemy.hp>0).length+(waveCount-wave)*waveSize;
       const enemyCount=bossRound?duel.life:waveCount*waveSize;
       const enemyName=bossRound?'杨戬':'天兵';
+      const precise=preciseEvade&&moves[move]?.evade;
       const lightBeat=move==='Attack1'?Math.max(1,moves.Attack1.hits.findLastIndex(([start])=>time>=start)+1):0;
-      const action=move==='DragonForm'&&bossRound?'白龙 · 锁定杨戬':
+      const action=recall.active?recall.label:move==='DragonForm'&&bossRound?'白龙 · 锁定杨戬':
         bound?'被定身':move==='Stagger'?'受击踉跄':move==='Knockdown'?'倒地':
         hurtAge<.30?'受到攻击':move==='GreatSage'?sageName:
+        precise?(queuedAttack==='light'?'精准闪避 · 已接反挑':queuedRoll||queuedAttack?'精准闪避':'精准闪避 · 普攻反挑'):
         lightBeat?`三连棍 · ${lightBeat}/3`:bossRound&&bossEnemy?.sweepStun>0?'杨戬踉跄':moves[move]?.label??'';
       const link=comboWindow();
       const canHeavy=!!link&&!link.heavy&&!comboFollow;
       const options=[];
       if(clinch)options.push(blockFollow?[null,'已接反击']:['J','分开后反击']);
       if(caught())options.push(['J','反击'],['block','续挡']);
-      if(!queuedAttack&&canFollowEvade())options.push(['J','反挑']);
+      if(!precise&&!queuedAttack&&canFollowEvade())options.push(['J','反挑']);
       if(canHeavy)options.push(['heavy','重劈']);
       if(link&&!comboFollow){
         if(!sageCooldown&&hasRage(skillRageCost('sage')))options.push(['G',sageName]);

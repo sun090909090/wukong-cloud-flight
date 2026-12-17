@@ -100,6 +100,20 @@ yangjianMoves.storm={
     [1.74,.16,-.31,-.10],[overhead.duration+suspend,...overhead.balance[0].slice(1)]]
 };
 
+// Hold the raised pose while the nine satellites form, then cast downward.
+const novaKeys=[0,.38,.79,1.49,1.81,2.06,2.24,2.66,3.14];
+yangjianMoves.nova={
+  ...overhead,label:'九曜·星陨',duration:3.14,range:9.2,damage:4,lock:true,
+  distance:0,groundLead:0,active:[1.91,2.12],mark:2.04,radius:2.45,
+  air:[.19,.92,1.68,2.06,1.05],bodyWeight:.22,
+  turn:[[0,0],[.31,-.58],[.92,.18],[1.47,-.37],[2.04,.28],[2.35,.33],[3.14,0]],
+  gusts:[[.12,.91,1.47,.81],[1.48,2.05,2.63,1]],
+  poses:overhead.poses.map(([, ...pose],i)=>[novaKeys[i],...pose]),
+  balance:[[0,...overhead.balance[0].slice(1)],[.33,.21,-.22,.15],[.88,.28,.24,.17],
+    [1.49,.24,.33,.15],[1.81,.12,.14,.39],[2.06,.19,-.29,.29],[2.38,.25,-.15,.12],
+    [3.14,...overhead.balance[0].slice(1)]]
+};
+
 // Hold the guard. Contact recoil comes from the live exchange, not a timer.
 // Only a sustained exchange reaches the final kick.
 const readyLeft=[.102,-.392,.026];
@@ -184,6 +198,69 @@ const cross=[-.16,-.235,.39,.10,.15,1];
 const open=[.145,-.15,.38,.91,.27,.35];
 const low=[-.26,-.30,.17,.19,-.45,.82];
 const reach=[-.193,-.266,.38,.066,.13,1];
+// Sink onto the front leg, sweep low, pivot through a full turn and rise.
+// Keep the heading unwrapped: interpolating back to zero reverses the spin.
+yangjianMoves.moonrise={
+  source:'Sword_Regular_B_Rec',label:'掠地·挑月',duration:2.34,bodyWeight:.14,
+  active:[.43,.79],beats:[[.43,.79],[1.21,1.57]],arcBeat:0,
+  drive:[.31,.66],distance:.56,steps:[[.31,.66,.56],[1.04,1.49,.78]],
+  range:3.18,damage:1,recovery:.84,width:.92,
+  gusts:[[.24,.64,.92,1],[.92,1.43,2.01,1]],
+  turn:[[0,0],[.24,-.39],[.41,-.89],[.61,.04],[.84,1.19],[1.03,3.68],
+    [1.26,5.69],[1.43,6.32],[1.66,6.83],[2,6.09],[2.34,2*Math.PI]],
+  shift:[[0,0,0,0],[.39,-.14,0,-.09],[.64,.08,0,.16],[.86,.17,0,.04],
+    [1.05,0,0,0],[1.26,-.11,0,-.06],[1.47,.03,0,.19],[1.84,.11,0,-.06],[2.34,0,0,0]],
+  stances:[[0,0,.88,.18,.22,-.2,-.2],[.32,.92,.64,.28,.36,-.33,-.37],
+    [.61,1,.48,.24,.39,-.38,-.53],[.83,.88,.58,.21,.34,-.36,-.46],
+    [1.03,.28,.81,.14,.22,-.21,-.19],[1.26,1,.53,.29,.32,-.31,-.42],
+    [1.5,.96,.81,.2,.36,-.26,-.44],[1.76,.94,.7,.25,.31,-.28,-.36],[2.34,0,.87,.19,.2,-.2,-.19]],
+  balance:[[0,...readyLeft],[.34,.28,.09,.21],[.69,.32,.17,-.15],[.99,.13,-.1,.27],
+    [1.24,.31,.18,.11],[1.54,.34,-.15,-.23],[1.89,.13,-.18,.24],[2.34,...readyLeft]],
+  poses:[[0,...rear],[.23,...lifted],[.41,-.36,-.14,.14,-.66,.14,.74],
+    [.6,-.16,-.26,.35,.08,-.09,1],[.79,.14,-.22,.34,.87,.07,.49],[.99,...guardPose],
+    [1.22,-.31,-.29,.12,-.42,-.24,.88],[1.39,-.18,-.22,.36,.11,.04,1],
+    [1.58,.04,.21,.34,.52,.83,.21],[1.78,-.12,.19,.28,.11,.96,-.23],
+    [2,...lifted],[2.34,...rear]]
+};
+
+// A diagonal aerial roll ends before the landing cut. The second beat
+// follows a short, grounded pause so a sideways dodge can clear the rush.
+yangjianMoves.skyfall={
+  source:'Sword_Regular_C',label:'翻霄·落星',duration:2.67,bodyWeight:.16,
+  active:[.93,1.24],beats:[[.93,1.24],[1.69,1.98]],arcBeat:0,
+  drive:[.27,1.14],distance:1.91,steps:[[.27,1.14,1.91],[1.54,1.91,1.05]],
+  hop:[.25,.69,.71,1.17,1.78],bank:[.31,1.04,'diagonal'],pursuit:[1.3,1.52],
+  range:4.18,damage:1,recovery:.87,width:.87,
+  gusts:[[.11,.58,1.18,1],[.92,1.17,1.46,.93],[1.52,1.83,2.38,.85]],
+  turn:[[0,0],[.22,.49],[.58,-.14],[.92,-.64],[1.13,.02],[1.31,.44],
+    [1.6,-.53],[1.86,.06],[2.04,.2],[2.35,-.24],[2.67,0]],
+  balance:[[0,...readyLeft],[.23,.15,-.18,.34],[.51,.29,.11,.2],[.74,.32,.15,-.12],
+    [.98,.16,.28,.23],[1.22,.09,-.32,.25],[1.51,.22,.07,.29],
+    [1.86,.32,-.09,-.21],[2.27,.17,-.13,.21],[2.67,...readyLeft]],
+  poses:[[0,...rear],[.22,...lifted],[.44,...guardPose],[.68,-.24,-.15,.27,.01,.23,1],
+    [.94,-.29,.12,.23,-.26,.94,.12],[1.1,-.17,-.09,.38,.09,.22,1],
+    [1.24,...low],[1.43,...low],[1.63,-.24,-.32,.04,.04,.24,.98],
+    [1.84,...reach],[2,...reach],[2.31,...lifted],[2.67,...rear]]
+};
+
+// The hound emerges on the caster's flank at .27 and leaps at .67.
+// Open the free arm to send it forward, then recover over the rear foot.
+yangjianMoves.hound={
+  source:'Sword_Regular_B_Rec',label:'哮天·追影',duration:2.04,bodyWeight:.16,
+  active:[.93,1.16],drive:[.38,.76],distance:.26,range:7.2,damage:1,recovery:.53,
+  mark:1.09,radius:1.24,lock:true,
+  gusts:[[.08,.41,.83,.78],[.62,.93,1.42,1]],
+  turn:[[0,0],[.25,-.82],[.48,-1.13],[.81,.47],[1.08,.24],[1.51,-.34],[2.04,0]],
+  stances:[[0,0,.89,.18,.21,-.2,-.23],[.27,1,.53,.28,.33,-.38,-.45],
+    [.51,1,.62,.26,.33,-.29,-.41],[.89,1,.71,.19,.43,-.36,-.45],
+    [1.14,.97,.59,.2,.46,-.35,-.49],[1.61,.82,.79,.19,.27,-.28,-.31],[2.04,0,.88,.18,.21,-.2,-.2]],
+  balance:[[0,...readyLeft],[.27,-.13,-.39,.14],[.51,.28,.13,.15],[.74,.19,.23,.31],
+    [.9,-.03,.03,.46],[1.18,-.05,-.06,.45],[1.55,.29,-.19,.19],[2.04,...readyLeft]],
+  poses:[[0,...rear],[.24,...lifted],[.48,-.3,.045,.18,-.05,.98,-.26],
+    [.75,-.31,-.09,.15,-.22,.88,.38],[1.09,...wind],
+    [1.42,...guardPose],[1.72,...lifted],[2.04,...rear]]
+};
+
 yangjianMoves.whirl={
   source:'Sword_Regular_B_Rec',label:'回身·连环三式',duration:2.52,bodyWeight:.17,
   active:[.40,.71],beats:[[.40,.71],[1.02,1.41],[1.76,2.00]],
@@ -618,6 +695,28 @@ export function transferWeight(bones,move,t,scale,hipsVector){
   const pelvis=(.29*speed+twist)*envelope;
   const ribs=(-.45*speed+side*(.13*follow-.08*release))*envelope;
   const spine=bones.get('Spine'),chest=bones.get('Spine1');
+  if(move===yangjianMoves.moonrise){
+    const dip=smoothstep(t,.16,.51)*(1-smoothstep(t,.7,.99));
+    const rise=smoothstep(t,1.25,1.54)*(1-smoothstep(t,1.62,1.99));
+    spine.rotateX(.38*dip-.24*rise);
+    chest.rotateZ(-.26*dip+.18*rise);
+    bones.get('Neck').rotateX(-.25*dip+.18*rise);
+  }
+  if(move===yangjianMoves.skyfall){
+    const fold=smoothstep(t,.36,.6)*(1-smoothstep(t,.74,1.02));
+    const land=smoothstep(t,1.02,1.2)*(1-smoothstep(t,1.35,1.62));
+    spine.rotateX(.26*fold+.39*land);
+    bones.get('RightUpLeg').rotateX(-.81*fold);
+    bones.get('RightLeg').rotateX(1.13*fold);
+    bones.get('Neck').rotateX(-.27*land);
+  }
+  if(move===yangjianMoves.hound){
+    const call=smoothstep(t,.04,.26)*(1-smoothstep(t,.31,.61));
+    const send=smoothstep(t,.68,.93)*(1-smoothstep(t,1.18,1.55));
+    spine.rotateX(.46*call+.25*send);
+    chest.rotateZ(.23*call-.15*send);
+    bones.get('Neck').rotateY(.41*call-.18*send);
+  }
   if(move===yangjianMoves.riposte){
     const coil=smoothstep(t,0,.21)*(1-smoothstep(t,.21,.52));
     spine.rotateX(.28*coil+.23*release);
@@ -731,7 +830,7 @@ export function airborneHeight(move,time){
 }
 
 export function sourcePhase(move,time){
-  if(move!==overhead&&move!==yangjianMoves.storm&&move!==yangjianMoves.axe){
+  if(move!==overhead&&move!==yangjianMoves.nova&&move!==yangjianMoves.storm&&move!==yangjianMoves.axe){
     // Skip the donor's abrupt pelvic reversal in the wind-up. Blend into
     // the next stable pose while the authored load and arm tracks run.
     const phase=time/move.duration;
@@ -844,12 +943,13 @@ export function makeYangjianArms(model,bones,mount){
     if(move!==yangjianMoves.riptide||time>end)arc(t);
     // Both overhead wind-ups raise the knee early. Let the lower end
     // clear the flared skirt before the arm reaches its vertical pose.
-    if(time<start&&(move===overhead||move===yangjianMoves.storm||move===yangjianMoves.axe)){
+    if(time<start&&(move===overhead||move===yangjianMoves.nova||move===yangjianMoves.storm||move===yangjianMoves.axe)){
       const clearance=t*Math.sin(Math.PI*t);
       dir.x+=.36*clearance;
       dir.z+=.22*clearance;
     }
-    hold(move===yangjianMoves.riptide||move===yangjianMoves.whirl);
+    hold(move===yangjianMoves.riptide||move===yangjianMoves.whirl||
+      move===yangjianMoves.moonrise||move===yangjianMoves.skyfall||move===yangjianMoves.hound);
   }
 
   const readyArm=[];

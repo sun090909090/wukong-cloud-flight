@@ -60,12 +60,13 @@ export function makeFootPlants(rig){
   }
   // Capture the supporting ankle in world space, after arena clipping.
   // Preserve the animated knee plane through the turn and release before takeoff.
-  function support(i,t,start,down,up,end){
+  function support(i,t,start,down,up,end,brace=false){
     const leg=rig.legs[i],f=feet[i];
     if(t<start||t>=end)return;
     leg.end.getWorldPosition(natural);
     if(f.start!==start){
       f.start=start;
+      leg.end.getWorldQuaternion(f.sole);
       f.pin.copy(natural);
       f.pin.y=rig.model.localToWorld(target.copy(leg.ankle)).y;
     }
@@ -74,6 +75,7 @@ export function makeFootPlants(rig){
     leg.top.getWorldPosition(hipPoint);
     leg.mid.getWorldPosition(pole).sub(hipPoint);
     leg.end.getWorldQuaternion(sole);
+    if(brace)sole.slerp(f.sole,weight);
     rig.placeLeg(leg,target,pole,sole);
   }
   return {
@@ -101,10 +103,10 @@ export function makeFootPlants(rig){
     },
     solveClinch(t){
       savePose();
-      support(1,t,.18,.27,.51,.71);
-      support(0,t,.65,.76,1.05,1.29);
-      support(1,t,1.22,1.33,1.58,1.74);
-      support(0,t,1.69,1.79,1.99,2.19);
+      support(1,t,.18,.27,.56,.73,true);
+      support(0,t,.61,.72,1.10,1.30,true);
+      support(1,t,1.19,1.30,1.61,1.77,true);
+      support(0,t,1.66,1.77,2.01,2.19,true);
     },
     solveRise(t,pivot){
       savePose();

@@ -22,9 +22,9 @@ function inscription(){
 }
 
 export function createSeal(layer,depth,emission,strokes){
-  const intensity={value:0};
+  const intensity={value:0},phase={value:0};
   const mark=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
-    uniforms:{...depth,ink:{value:inscription()},intensity},
+    uniforms:{...depth,ink:{value:inscription()},intensity,phase},
     vertexShader:`
       varying float eyeDepth;
       varying vec2 coord;
@@ -38,18 +38,27 @@ export function createSeal(layer,depth,emission,strokes){
       ${emission}
       varying vec2 coord;
       uniform sampler2D ink;
-      uniform float intensity;
+      uniform float intensity,phase;
       void main(){
-        float brush=texture2D(ink,coord).a;
+        vec2 uv=(coord-.5)*1.44+.5;
+        float brush=texture2D(ink,uv).a;
         vec2 d=coord-.5;
         vec3 halo=vec3(1.,.32,.018)*exp(-dot(d,d)*12.);
-        emit(intensity*(vec3(5.,2.25,.36)*brush+halo*.76));
+        float r=length(d),a=atan(d.y,d.x+.00001);
+        float ticks=pow(max(0.,cos(a*24.+phase*6.)),7.);
+        float rim=exp(-abs(r-.369)*128.)+.64*exp(-abs(r-.408)*173.)*ticks;
+        float jewel=abs(fract(a*8./6.283185-phase*.22+.5)-.5)*.27+abs(r-.401);
+        rim+=exp(-abs(jewel-.041)*145.);
+        float glint=exp(-abs(uv.y-.5-.42*sin(phase*5.))*18.);
+        vec3 inkLight=mix(vec3(2.8,.93,.054),vec3(5.,3.4,1.12),clamp(uv.y*.68+glint,0.,1.));
+        emit(intensity*(inkLight*brush+halo*.28+vec3(1.36,.63,.076)*rim));
       }`
   }));
   mark.name='天眼·定身金印';mark.visible=false;layer.add(mark);
   const gold=[1,.48,.055],white=[1,.84,.42],ease=T.MathUtils.smoothstep;
   const a=new T.Vector3(),b=new T.Vector3(),center=new T.Vector3(),up=new T.Vector3();
-  return function bind(origin,remaining,head,camera){
+  const backdrop={center:mark.position,radius:0,opacity:0};
+  function bind(origin,remaining,head,camera){
     strokes.begin();
     mark.visible=remaining>0;
     if(!mark.visible){strokes.finish();return}
@@ -60,7 +69,10 @@ export function createSeal(layer,depth,emission,strokes){
     up.set(0,1,0).applyQuaternion(camera.quaternion);
     mark.position.copy(center).addScaledVector(up,.78+.16*release).addScaledVector(strokes.view,.32);
     mark.quaternion.copy(camera.quaternion);
-    mark.scale.setScalar(.87+.36*flash+.24*release);
+    mark.scale.setScalar(1.44*(.87+.36*flash+.24*release));
+    phase.value=t;
+    backdrop.radius=mark.scale.x*.58;
+    backdrop.opacity=1-release;
     intensity.value=power;
     // Two tilted, counter-rotating bands tighten on contact and burst apart.
     for(const sign of [-1,1]){
@@ -69,7 +81,10 @@ export function createSeal(layer,depth,emission,strokes){
         const u=j/54,angle=sign*(u*5.8+t*3.2);
         b.set(origin.x+radius*Math.cos(angle),origin.y+1.04+.23*sign+.35*Math.sin(angle+sign*t),
           origin.z+radius*Math.sin(angle));
-        if(j)strokes.line(a,b,.046,white,power*(.35+1.55*u));
+        if(j){
+          const crest=Math.pow(.5+.5*Math.cos(angle*6-sign*t*12),5);
+          strokes.line(a,b,.041+.052*crest,j%9?gold:white,power*(.56+1.28*u+crest));
+        }
         a.copy(b);
       }
     }
@@ -81,5 +96,6 @@ export function createSeal(layer,depth,emission,strokes){
       strokes.line(a,b,.034,j%3?gold:white,power*2.1*Math.sin(Math.PI*u),.11);
     }
     strokes.finish();
-  };
+  }
+  return {bind,mark,backdrop};
 }

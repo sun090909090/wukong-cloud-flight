@@ -1,7 +1,7 @@
 import {gild} from './gate-sage-gold.js';
 import {sageHands} from './gate-sage-hands.js';
 import {sweepingStrike as strike,strikeTime} from './sweeping-strike.js?v=skill-links';
-import {steps,gateMoves,makeFootPlants} from './gate-footwork.js?v=skill-rage';
+import {steps,gateMoves,makeFootPlants} from './gate-footwork.js?v=paired';
 // The flight pose edits its geometry and skeleton in place. Give the arena clips
 // independent bones and writable geometry, while sharing the decoded image maps.
 import * as T from 'three';
@@ -11,7 +11,7 @@ import {gateCombo,gateComboPace,bakeGateCombo} from './gate-combo.js?v=light-cha
 import {gateGait,runningPosture,wukongRunStride as gateRunStride} from './gate-walk.js?v=lowrun';
 import {exchangeMoves} from './gate-exchanges.js?v=clinch1';
 import {evasions,guardStance,rollPivot,finishFootwork} from './wukong-footwork.js';
-import {makeGateHitRecoil} from './gate-hit-recoil.js';
+import {makeGateHitRecoil} from './gate-hit-recoil.js?v=weight1';
 import {rearCarryMoves,rearCarryCombo,rearCarryGrip} from './combat/afternoon-combo.js?v=landed-idle';
 const guardIdle=rearCarryMoves.Idle;
 const readyPose=guardIdle.keys[0][1];
@@ -188,9 +188,13 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
   const normalScale=model.scale.clone();
   function restoreSize(){unpose();palms?.reset();gold.value.setScalar(0);eyelid.value=0;model.scale.copy(normalScale);model.position.copy(sweepHome)}
   let support=null;
-  function followSweepFoot(t){
+  function followSweepFoot(t,linked){
     // Translate the visual root about the supporting ankle while the hero turns.
     // Capture the other foot at touchdown, then unwind the offset during recovery.
+    // During the recall chain the leap replaces the long sweep recovery.
+    // Transfer weight off the pivot ankle as the turn finishes, before
+    // the vault acquires its own support. Keep the standalone sweep intact.
+    if(linked&&t>=strike.release+.10){model.position.copy(sweepHome);return}
     if(t>strikeTime(1.07)){
       model.position.lerpVectors(sweepHome,correction,1-T.MathUtils.smoothstep(t,strikeTime(1.07),strike.duration));
       return;
@@ -200,6 +204,14 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     if(support!==leg){support=leg;planted.copy(ankle)}
     hero.worldToLocal(ankle);
     model.position.add(hero.worldToLocal(correction.copy(planted)).sub(ankle).setY(0));
+    if(linked){
+      const weight=1-T.MathUtils.smoothstep(t,strike.drive+.33,strike.release+.10);
+      correction.subVectors(model.position,sweepHome);
+      const reach=correction.length();
+      if(reach>.42)correction.setLength(.42+.20*Math.tanh((reach-.42)/.20));
+      model.position.copy(sweepHome).addScaledVector(correction,weight);
+      leg.end.getWorldPosition(planted);
+    }
     correction.copy(model.position);
   }
   const layers=Object.values(actions).map(action=>({action,from:0}));
@@ -230,7 +242,8 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     blendAge=0;
     const quick=moves[next].blocking||moves[next].reaction||evasions[next];
     const fromLight=id==='Attack1'||id==='RushCombo'||id==='Counter';
-    if(quick)blendDuration=.065;
+    if(id==='SweepingStrike'&&next==='StarFall')blendDuration=.083;
+    else if(quick)blendDuration=.065;
     else if(moves[next].loop)blendDuration=fromLight?.12:.17;
     else if(next==='Attack1'||next==='RushCombo')blendDuration=.08;
     else blendDuration=next==='SweepingStrike'?.085:next==='StarFall'?.058:.115;
@@ -262,10 +275,15 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
     }
   }
   return {rig,play,
-    recoil:recoil.start,plantClinch:feet.solveClinch,
+    recoil:recoil.start,restoreFeet:feet.restore,plantClinch:feet.solveClinch,
     enter(){starMotion.reset();restoreSize();recoil.reset();pivot(0);feet.restore();mixer.stopAllAction();id='Idle';blendDuration=0;actions.Idle.reset().setEffectiveWeight(1).play();source.parent.visible=false;model.visible=true;clock=0;mixer.update(0);rig.lockGrips()},
     leave(){starMotion.reset();restoreSize();recoil.reset();pivot(0);model.visible=false;source.parent.visible=true;mixer.stopAllAction()},
-    step(dt,walk,tip,heel){
+    spinCloth(dt,t){
+      const tuck=T.MathUtils.smoothstep(t,.33,.83)*(1-T.MathUtils.smoothstep(t,1.23,1.67));
+      clock+=dt;
+      rig.animateCloth(clock,false,dt,.58*tuck,.21*tuck);
+    },
+    step(dt,walk,tip,heel,linked=false){
       const walking=walk.weight>.08;
       // The last turn of the staff plays only while standing still.
       const returning=id==='Knockdown'&&actions[id].time>=moves[id].release;
@@ -318,7 +336,7 @@ export async function createGateFighter(renderer,reflection,assets,hero,source,s
       if(runWeight>0)feet.solveRun(walk.phase,runWeight,gateRunStride);
       if(moves[id].advance)feet.solveRise(actions[id].time,moves[id].pivot);
       if(id==='Roll')pivot(actions.Roll.time);
-      if(id==='SweepingStrike')followSweepFoot(actions[id].time);
+      if(id==='SweepingStrike')followSweepFoot(actions[id].time,linked);
       if(id==='Attack1')feet.solveCombo(actions[id].time/gateComboPace);
       if(id==='HeavyAttack')feet.solve(id,actions[id].time);
       recoil.step(dt);

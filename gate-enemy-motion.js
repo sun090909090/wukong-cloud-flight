@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {fitSoldierHands} from './gate-hand-grip.js?v=yangjian-combat';
-import {makeYangjianArms,yangjianMoves,airborneHeight,flightAt,sourcePhase,poseKick,poseTempest,poseChain,transferWeight,yangjianSize} from './yangjian-moves.js?v=clinch1';
+import {makeYangjianArms,yangjianMoves,airborneHeight,flightAt,sourcePhase,poseKick,poseTempest,poseChain,transferWeight,yangjianSize} from './yangjian-moves.js?v=nova';
 import {bakeYangjianLocomotion,makeYangjianFloor,duelStrides} from './yangjian-locomotion.js?v=eclipse';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
 import {bakeGuardLocomotion,guardStride} from './gate-guard-walk.js?v=grip-sculpt';
@@ -235,7 +235,7 @@ function playback(model,clips,mixer=new T.AnimationMixer(model),gaitPhase,hold,s
           const {bank}=flightAt(move,current.time);
           if(bank&&current.time>=bank[0]&&current.time<=bank[1]){
             current.paused=true;
-            if(move.flights)inverted=pelvis.quaternion.clone();
+            if(move.flights||move===yangjianMoves.skyfall)inverted=pelvis.quaternion.clone();
           }
         }
       }

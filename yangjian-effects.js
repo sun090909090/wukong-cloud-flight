@@ -1,10 +1,11 @@
-import {createEclipse} from './yangjian-eclipse.js?v=storm-god';
-import {createArray} from './yangjian-array.js?v=celestial-seals';
+import {createNova} from './yangjian-nova.js';
+import {createEclipse} from './yangjian-eclipse.js?v=showcase1';
+import {createArray} from './yangjian-array.js?v=gold-light1';
 import * as T from 'three';
-import {createStormField} from './yangjian-storm-field.js?v=arena-lightning';
-import {createThunder,discharge} from './yangjian-thunder.js?v=gold-seal';
+import {createStormField} from './yangjian-storm-field.js?v=storm-light';
+import {createThunder,discharge} from './yangjian-thunder.js?v=eye-light';
 import {createSpirits} from './yangjian-spirits.js?v=half-health-aim';
-import {createStaffSlash} from './staff-slash.js?v=storm-wake';
+import {createStaffSlash} from './staff-slash.js?v=sigil-light';
 import {createJudgment} from './yangjian-judgment.js';
 
 const vertex=`
@@ -42,6 +43,7 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
   const light=new T.PointLight(0x81ccff,0,6.5,2);
   const field=createStormField(trail.emissionScene,depthUniforms,emission,light);
   const weatherField=createStormField(trail.emissionScene,depthUniforms,emission,light,true);
+  const nova=createNova(trail.emissionScene,depthUniforms,emission,light);
   const judgment=createJudgment(trail.emissionScene,depthUniforms,emission);
   const plane=new T.PlaneGeometry(2,2);
   const cue=new T.Group();
@@ -177,10 +179,15 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
         }
       }
     },
+    get eyeBackdrop(){
+      if(nova.root.visible)return nova.backdrop;
+      return thunder.seal.mark.visible?thunder.seal.backdrop:null;
+    },
+    get novaShade(){return nova.shade},
     eclipse,array,field,weatherField,prepareTiger:spirits.prepareTiger,
     emissionScene:trail.emissionScene,
     tune:trail.tune,
-    get visible(){return eclipse?.active||array?.visible||judgment.root.visible||field.visible||weatherField.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)},
+    get visible(){return nova.root.visible||eclipse?.active||array?.visible||judgment.root.visible||field.visible||weatherField.visible||thunder.visible||trail.visible||cue.visible||ring.visible||streak.visible||echoes.some(e=>e.visible)},
     trackDepth(depth,w,h){
       trail.trackDepth(depth,w,h);
       opaqueDepth.value=depth;targetSize.value.set(w,h);
@@ -193,6 +200,7 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
         trail.tune.lifetime=lifetime+.13*arc;
         trail.tune.core=core+1.15*arc;
       }
+      if(id==='nova'){nova.draw(g,camera,attack,light);return}
       if(id==='judgment'){
         judgment.draw(g,camera,attack);
         const [start,end]=attack.active;
@@ -271,7 +279,7 @@ export function createYangjianEffects(scene,reflection,{emissionLayer,floor}={})
       eclipse?.reset();
       trail.tune.lifetime=lifetime;trail.tune.core=core;
       for(const ghost of echoes)ghost.visible=false;
-      judgment.root.visible=cue.visible=false;thunder.hide();spirits.hide()
+      nova.root.visible=judgment.root.visible=cue.visible=false;thunder.hide();spirits.hide()
     },
     thrust(grip,tip,camera){
       along.subVectors(tip,grip);

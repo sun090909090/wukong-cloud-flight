@@ -17,8 +17,15 @@ export function createCloudMotion(){
     e.x=x;e.z=z;e.radius=radius;e.power=power;e.life=life;e.age=0;
     e.dx=dx;e.dz=dz;
   }
-  function impact(at,power){
+  function impact(at,power,direction){
     stamp(at.x,at.z,1.15+1.29*power,Math.min(1,power),.54+.32*power);
+    // The first compression stays at contact. A slower furrow follows
+    // the displaced body, with two banks of cloud curling up beside it.
+    if(direction&&power>.55){
+      const r=1.05+power;
+      stamp(at.x+.32*direction.x,at.z+.32*direction.z,r,
+        Math.min(1,power*.90),.76+.38*power,direction.x,direction.z);
+    }
   }
   // Sample after animation and IK. Distance spacing avoids a denser wake
   // at high refresh rates. Do not bridge jumps, retries or teleport cuts.

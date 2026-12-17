@@ -74,10 +74,10 @@ const fragment=`
       float v=strip.y-.50;
       float flutter=.013*sin(q)+.008*cos(q*2.17);
       float seam=v+flutter*(.28+t);
-      float spread=.027+.021*u;
+      float spread=.017+.017*u;
       float aa=clamp(fwidth(v),.001,.10);
       float white=exp(-seam*seam/(spread*spread+aa*aa))*(spread/(spread+.55*aa));
-      float amber=exp(-abs(seam)*12.);
+      float amber=exp(-abs(seam)*17.);
       float flare=exp(-abs(seam)*5.)*(.36+.64*texel.a);
       float grain=.65+.35*sin(q*5.3+v*121.+sin(q+v*12.));
       float flow=v+.027*sin(4.*v+q*1.24)+.13*t*v;
@@ -85,12 +85,16 @@ const fragment=`
       float split=abs(abs(flow)-.115-.033*sin(q+v*11.));
       float strand=exp(-split*53.)*(.4+.6*grain);
       float fringe=thread*(.23+texel.a)*smoothstep(.04,.12,abs(v))*exp(-abs(v)*3.5);
-      vec3 fire=vec3(1.65,.12,.006)*(flare+.26*alpha)
-               +vec3(3.9,1.08,.042)*(amber+strand*.91+fringe*1.8)
+      vec3 fire=vec3(1.38,.065,.003)*(.65*flare+.20*alpha)
+               +vec3(3.7,.84,.025)*(amber+strand*1.32+fringe*1.55)
                +vec3(5.1,3.75,1.17)*coreStrength*(white+.33*core*texel.a);
       float endCap=1.-smoothstep(.98-.55*abs(v),1.01,u);
       float taper=smoothstep(0.,.32,u)*(1.-smoothstep(.08,1.,t))*across;
-      vec3 radiance=fire*taper*endCap*(.77+.36*u);
+      // Cool the tail from gold to copper as the outer threads break up.
+      float cooling=smoothstep(.1,.87,t);
+      fire*=mix(vec3(1.),vec3(.82,.32,.095),cooling);
+      float breakup=mix(1.,.25+.75*grain,cooling*smoothstep(.04,.17,abs(v)));
+      vec3 radiance=fire*taper*endCap*(.77+.36*u)*breakup;
       if(radiance.r<.014)discard;
       if(gl_FragCoord.z>texture2D(sceneDepth,gl_FragCoord.xy/emissionSize).r+.00001)discard;
       gl_FragColor=vec4(radiance,min(1.,eyeDepth/32.));
@@ -292,7 +296,7 @@ function createHotSparks(accent,clock){
     }`,`
     varying float heat;
     void main(){
-      float hot=exp(-dot(p,p)*4.);
+      float hot=exp(-dot(p-vec2(.21,0.),p-vec2(.21,0.))*5.)+.19*exp(-p.y*p.y*9.)*(1.-abs(p.x));
       emitGold(heat*hot*mix(vec3(2.9,.22,.004),vec3(8.,5.6,1.4),hot));
     }`);
   let next=0,last=-1,distance=0;

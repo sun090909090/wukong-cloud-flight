@@ -1,4 +1,4 @@
-const defaults={block:'l',evade:' ',heavy:'k'};
+const defaults={block:'l',evade:' ',heavy:'k',recall:'e'};
 const reserved=new Set(['w','a','s','d','j','q','g','f','r','h']);
 const storageKey='battle-controls';
 const changeHint='点右侧按键可修改。';
@@ -21,9 +21,11 @@ export function createBattleControls(settings){
   const saved=Object.fromEntries(Object.entries(defaults).map(([action,key])=>[
     action,validKey(stored.keys?.[action])?stored.keys[action]:key
   ]));
+  // Preserve an existing E remap from before the new skill was added.
+  if(!stored.keys?.recall)saved.recall=['e','t','y','u'].find(k=>![saved.block,saved.evade,saved.heavy].includes(k));
   if(new Set(Object.values(saved)).size===Object.keys(defaults).length)keys=saved;
   const buttons=[...settings.querySelectorAll('[data-bind-action]')];
-  const keyHints=settings.querySelectorAll('[data-action-key]');
+  const keyHints=document.querySelectorAll('[data-action-key]');
   const status=settings.querySelector('#keybind-status');
   const touchToggle=settings.querySelector('#show-touch-actions');
   const comboToggle=settings.querySelector('#show-combo-hints');
@@ -38,7 +40,7 @@ export function createBattleControls(settings){
       const active=listening===button;
       button.textContent=active?'按下新按键':label(action);
       button.setAttribute('aria-label',`更改${name}按键，当前为 ${label(action)}${active?'，等待输入':''}`);
-      const control=touchActions.querySelector(`[data-touch-action="${action}"]`);
+      const control=action==='recall'?document.querySelector('#return-staff'):touchActions.querySelector(`[data-touch-action="${action}"]`);
       control.setAttribute('aria-keyshortcuts',keys[action]===' '?'Space':label(action));
     }
     for(const hint of keyHints)hint.textContent=label(hint.dataset.actionKey);
