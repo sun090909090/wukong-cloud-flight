@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>大闹天宫</title><link rel="preload" href="./assets/孙悟空.glb" as="fetch" crossorigin><link rel="preload" href="./assets/staff-color.webp" as="image" crossorigin><style>
+<!doctype html><html lang="zh-CN"><head><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>大闹天宫</title><link rel="preload" href="./assets/staff-web.webp" as="image" crossorigin><style>
 *{box-sizing:border-box}body{margin:0;background:#ddd9bc;color:#213c3b;font-family:"Songti SC","STSong",serif}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}footer{position:fixed;left:5%;right:5%;display:flex;align-items:center;pointer-events:none}.flight-bar{position:fixed;right:5%;bottom:calc(5% + 58px);display:none;align-items:center;justify-content:flex-end;gap:12px;pointer-events:none;text-shadow:0 1px 5px #253344}.flying:not(.encounter) .flight-bar{display:flex}#hud,footer{font:600 13px system-ui;letter-spacing:.08em}footer{bottom:4%;color:white;text-shadow:0 1px 5px #173b39}section{position:fixed;left:7%;top:24%;text-shadow:0 1px 15px #fff0ce}h1{font-size:clamp(60px,9vw,140px);line-height:1.2;margin:8px 0;letter-spacing:.04em}small{font:650 11px system-ui;letter-spacing:.24em}p{font-weight:bold}button{cursor:pointer;background:#953f2b;color:#fff1d5;border:1px solid #f4d7a9;border-radius:4px;padding:13px 22px;font:600 17px serif}#pause{pointer-events:auto;padding:5px 10px}#feedback{position:fixed;bottom:22%;width:100%;text-align:center;color:white;text-shadow:0 2px 5px #53432e;pointer-events:none} [hidden]{display:none!important}@media(max-width:600px){section{top:14%}#hud{font-size:12px}footer{font-size:11px}}
 body{background:#9ab6cb url("assets/cloud-panorama.webp") center/cover no-repeat fixed;color:white}section{top:auto;bottom:11%;text-shadow:0 2px 12px #273440}h1{font-size:clamp(42px,5vw,74px)}section:before{content:"";position:absolute;inset:-20% -22%;background:radial-gradient(ellipse,#233b4b77,transparent 72%);z-index:-1}section{isolation:isolate}button{background:#293c48d9;border-color:#ead9ba;border-radius:2px}button:disabled{opacity:.64}body,html{width:100%;height:100%}footer{text-shadow:0 1px 5px #142c3d}.flight-help,.flying .orbit-help{display:none}.flying .flight-help{display:inline}@media(pointer:coarse){.orbit-help{font-size:0}.orbit-help:after{content:"单指旋转　·　双指平移或缩放";font-size:12px}}.practice-link{display:inline-block;color:#fff1d5;padding:12px 18px;margin-left:8px;border:1px solid #ead9ba99;background:#263d45a8;text-decoration:none;font-weight:600;border-radius:2px}#strike{position:fixed;right:5%;bottom:5%;min-width:72px;min-height:48px;touch-action:manipulation;border-color:#f3d79a;background:#343b35e8;color:#fff1cf;text-shadow:0 1px 3px #222}#strike:active{background:#826845}
 .touch-flight-help{display:none}.flying footer{right:calc(5% + 90px)}
@@ -150,7 +150,7 @@ body:not(.flying) .panel-actions :focus-visible {
   }
 }
 </style>
-<link rel="stylesheet" href="./battle-hud.css?v=return-1"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
+<link rel="stylesheet" href="./battle-hud.css?v=defense1"><link rel="preload" href="./assets/wukong-hud-portrait.png?v=profile" as="image">
 </head><body><dialog id="landscape-notice" aria-labelledby="landscape-title" aria-describedby="landscape-help">
   <div class="rotate-device" aria-hidden="true"></div>
   <h2 id="landscape-title">请横过手机</h2>
@@ -184,6 +184,10 @@ body:not(.flying) .panel-actions :focus-visible {
       <span id="player-combat-state" hidden></span>
       <span id="combo-hint" hidden></span>
     </div>
+  </div>
+  <div class="defense-hints">
+    <span>躲避 <b data-action-key="evade">空格</b></span>
+    <span>格挡 <b data-action-key="block">L</b></span>
   </div>
 </aside>
 
@@ -266,8 +270,11 @@ body:not(.flying) .panel-actions :focus-visible {
     startButton.onclick = () => window.location.assign(preview);
     document.querySelector('.practice-link').href = new URL('combat.html', preview);
   } else {
+    // Start the versioned model while the game module graph downloads.
+    window.riderDownload=import('./model-cache.js?v=1')
+      .then(({modelBytes})=>modelBytes('./assets/wukong-web.glb.gz',undefined,'high')).catch(()=>null);
     import('./mobile-fullscreen.js?v=1');
-    import('./flight.js?v=audio3').catch(error => {
+    import('./flight.js?v=fast1').catch(error => {
       console.error(error);
       // The WebGL fallback already explains the issue and hides this button.
       if (startButton.hidden) return;

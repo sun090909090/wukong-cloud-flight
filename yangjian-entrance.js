@@ -5,7 +5,7 @@ import {createBossMotion} from './gate-enemy-motion.js?v=nova';
 import {makeYangjianWalkSource} from './yangjian-locomotion.js?v=footwork2';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
-import {fetchGlbBuffer,loadGpuTextures} from './gpu-textures.js';
+import {fetchGlbBuffer,loadGpuTextures} from './gpu-textures.js?v=fast1';
 
 const liftoffTime=.76, impactTime=3.43, shotLength=5.68;
 const assets=new URL('./assets/',import.meta.url);

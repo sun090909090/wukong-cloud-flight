@@ -1,9 +1,11 @@
+import {modelBytes} from './model-cache.js?v=1';
 import * as T from 'three';
 
 export async function fetchGlbBuffer(url,signal){
-  const response=await fetch(url,{signal});
-  if(!response.ok)throw new Error(String(url)+' · HTTP '+response.status);
-  const buffer=await response.arrayBuffer();
+  return unpackGlb(await modelBytes(url,signal),signal);
+}
+
+export async function unpackGlb(buffer,signal){
   const bytes=new Uint8Array(buffer);
   // A proxy can unpack transport gzip before handing us the asset.
   if(bytes[0]!==0x1f||bytes[1]!==0x8b)return buffer;
@@ -11,7 +13,7 @@ export async function fetchGlbBuffer(url,signal){
     try{
       return await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     }catch(error){
-      if(signal.aborted)throw error;
+      if(signal?.aborted)throw error;
     }
   }
   const {gunzipSync}=await import('./vendor/addons/libs/fflate.module.js');

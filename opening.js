@@ -4,7 +4,7 @@ import {makeOpeningCloudSurface} from './opening-cloud-surface.js?v=intro-clouds
 import {createSashes} from './guardian-sashes.js?v=cloud-fill';
 import {OrbitControls} from './vendor/addons/controls/OrbitControls.js';
 import {GLTFLoader} from './vendor/addons/loaders/GLTFLoader.js';
-import {fetchGlbBuffer,loadGpuTextures} from './gpu-textures.js';
+import {fetchGlbBuffer,loadGpuTextures} from './gpu-textures.js?v=fast1';
 import {createCloudArmy} from './cloud-army.js';
 import {createArmyPicture} from './army-picture.js?v=visibility';
 import {createOpeningSky} from './opening-landmarks.js?v=intro-clouds';

@@ -8,6 +8,16 @@
   color:#f6e7c3;font:700 14px/1.25 "Songti SC","STSong",serif;
   text-shadow:0 1px 4px #111318;pointer-events:none
 }
+.defense-hints{
+  grid-column:1/-1;display:flex;gap:1.4em;margin-left:3px;
+  font:600 clamp(13px,1.1vw,16px)/1.4 system-ui;color:#fff7e6;
+  text-shadow:0 1px 3px #14100c,0 0 6px #14100c
+}
+.defense-hints b{color:#ffdc93;margin-left:.2em}
+@media(pointer:coarse){
+  .defense-hints{gap:1em;font-size:12px}
+  .defense-hints b{display:none}
+}
 .wukong-portrait{
   aspect-ratio:1;overflow:hidden;border:2px solid #bc955a;border-radius:50%;
   background:radial-gradient(circle at 42% 32%,#614c33,#171d24 78%);

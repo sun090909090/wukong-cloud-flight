@@ -1,3 +1,4 @@
+import {unpackGlb} from './gpu-textures.js?v=fast1';
 import {soloDuration} from './gate-solo.js?v=arc2';
 import {createComet,createSunGate} from './flight-radiance.js';
 import {enableDuelSound,sound,flightWind,bindSoundButton} from './duel-sound.js?v=audio3';
@@ -18,11 +19,11 @@ import * as T from 'three';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { makeReflectionMap,finishCostume,smoothStaffNormals } from './lookdev.js?v=character-surfaces';
 import { attachIdleHand } from './grip-fit.js';
-import { createOpening } from './opening.js?v=duel-weather';
+import { createOpening } from './opening.js?v=fast1';
 import { OBJLoader } from './vendor/addons/loaders/OBJLoader.js';
 import { createFlightCombat } from './flight-combat.js?v=fall';
 import { ascent,confrontation,encounterDistance } from './heaven-gate.js';
-import {createYangjianEntrance} from './yangjian-entrance.js?v=nova';
+import {createYangjianEntrance} from './yangjian-entrance.js?v=fast1';
 const el=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})}catch(error){el('message').textContent='当前浏览器无法启动 WebGL，请开启硬件加速后重新打开。';el('start').hidden=true;throw error}
@@ -219,7 +220,7 @@ const bendCape=(mesh,turn)=>applyCapeBend(mesh,crosswind,capeClock,turn,undefine
 async function loadStaff(){
   const [object,texture,frieze]=await Promise.all([
     new OBJLoader().loadAsync('./assets/staff.obj'),
-    new T.TextureLoader().loadAsync('./assets/staff-color.webp'),
+    new T.TextureLoader().loadAsync('./assets/staff-web.webp'),
     new T.TextureLoader().loadAsync('./assets/pillar-dragon-frieze.webp')
   ]);
   texture.colorSpace=T.SRGBColorSpace;
@@ -276,10 +277,21 @@ async function loadStaff(){
   }
   return object;
 }
+async function loadWukong(loader){
+  try{
+    const buffer=await window.riderDownload;
+    window.riderDownload=null;
+    if(!buffer)throw Error('网页版模型不可用');
+    return await loader.parseAsync(await unpackGlb(buffer),'./assets/');
+  }catch(error){
+    console.warn('回退至原始悟空模型',error);
+    return loader.loadAsync('./assets/孙悟空.glb');
+  }
+}
 async function loadRider() {
   try {
     const loader=new GLTFLoader();
-    const [asset,staffSource,cape,handAsset]=await Promise.all([loader.loadAsync('./assets/孙悟空.glb'),loadStaff(),loader.loadAsync('./assets/crimson-cape.glb'),loader.loadAsync('./assets/idle-right-grip.glb')]);
+    const [asset,staffSource,cape,handAsset]=await Promise.all([loadWukong(loader),loadStaff(),loader.loadAsync('./assets/crimson-cape.glb'),loader.loadAsync('./assets/idle-right-grip.glb')]);
     const model = asset.scene;
     yangjian.bindWalk(asset);
     yangjian.prepare();
@@ -457,23 +469,19 @@ function prepareFlight(){
   button.textContent='准备飞行…';
   message.textContent='正在载入悟空。';
   opening.prepareLaunchPoint();
-  const ranks=descent.load();
-  // Fetch the shared soldier library while the rider's rig is loading.
-  groundFight.loadGuards();
-  flightPreparation=riderLoading.then(async riderReady=>{
+  flightPreparation=riderLoading.then(riderReady=>{
     if(!riderReady){
       message.textContent='悟空载入失败，请刷新页面重试。';
       button.textContent='载入失败';
       return;
     }
+    const ranks=descent.load();
     warmGroundFighter();
-    message.textContent='正在准备云海和南天门。';
     // Start the first GPU draws before launch. Slow network requests for
     // optional combat assets must never block takeoff indefinitely.
-    const warm=Promise.all([ranks,groundLoading]).then(()=>{
+    Promise.all([ranks,groundLoading]).then(()=>{
       if(mode==='intro')atmosphere.warmEffects(scene,camera,groundFight.sweepEffect);
     }).catch(error=>console.warn('飞行预热失败',error));
-    await Promise.race([warm,new Promise(resolve=>setTimeout(resolve,3000))]);
     button.disabled=false;
     message.textContent='';
     button.textContent='跃入云海';
